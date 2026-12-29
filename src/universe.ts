@@ -1,4 +1,3 @@
-import {CollisionEvent} from "./collision";
 import {calculateAccelerations} from "./gravity";
 import {MatchController, MatchState} from "./match_controller";
 import {MatchSetup, planetLaunchVelocity} from "./match_setup";
@@ -69,10 +68,7 @@ export class Universe {
 			this.matchController.completeTurnTransition();
 			this.refreshAccelerations();
 		}
-		const collisionEvents: CollisionEvent[] = this.matchController.consumeCollisionEvents();
-		if (collisionEvents.length > 0) {
-			this.renderer.addCollisionEffects(collisionEvents);
-		}
+		this.renderer.addCollisionEffects(this.matchController.consumeCollisionEvents());
 		// 手番待ちでは天体・軌跡は動かず、直前の衝突演出だけが継続する場合があります。
 		this.renderer.update(advancing);
 	}

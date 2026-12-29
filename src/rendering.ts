@@ -1,5 +1,5 @@
 import {CollisionEvent, CollisionEventKind} from "./collision";
-import {CollisionPresentationEvent, TrajectoryVisibility} from "./game_presentation";
+import {CollisionCueFilter, CollisionPresentationEvent, TrajectoryVisibility} from "./game_presentation";
 import {CurlingStone, Player} from "./match_controller";
 import {PlanetType, planetTypes} from "./match_setup";
 import {asteroid, orb, OrbHalo, OrbLaunch} from "./orb_view";
@@ -329,7 +329,7 @@ export class CollisionEffectView {
 	/** 表示開始後に経過した描画フレーム数です。 */
 	private elapsedFrames: number = 0;
 	/** 30fpsで0.5秒の表示です。 */
-	private readonly durationFrames: number = 15;
+	private readonly durationFrames: number = CollisionCueFilter.DurationFrames;
 
 	/** 太陽への吸収には大きな光と異なる文字色を使います。 */
 	constructor(scene: g.Scene, parent: g.E, event: CollisionEvent, worldSpanMeters: number, font: g.Font, layout: ResponsiveLayout) {
@@ -519,6 +519,8 @@ export class PlanetRenderer {
 
 	/** 現在表示中の短時間衝突フラッシュです。 */
 	private readonly collisionEffects: CollisionEffectView[] = [];
+	/** 同じ天体の連続接触による演出の重複を防ぎます。 */
+	private cues: CollisionCueFilter = new CollisionCueFilter();
 	/** 衝突通知に使う共有fontです。 */
 	private readonly effectFont: g.Font;
 
@@ -600,9 +602,9 @@ export class PlanetRenderer {
 		}
 	}
 
-	/** 発生した衝突通知ごとに短時間のフラッシュを追加します。 */
+	/** 1フレームの衝突通知をまとめ、独立した接触にだけフラッシュとSEを追加します。 */
 	addCollisionEffects(events: CollisionEvent[]): void {
-		events.forEach((event: CollisionEvent): void => {
+		this.cues.takeFrame(events).forEach((event: CollisionEvent): void => {
 			if (event.kind === CollisionEventKind.StoneCentralBody) {
 				this.rocks.forEach(([model, sprite]): void => {
 					if (model === event.firstBody) sprite.hide();
@@ -623,6 +625,7 @@ export class PlanetRenderer {
 
 	/** New Game時に全Viewを破棄し、動的な盤面再構築を可能にします。 */
 	clear(): void {
+		this.cues = new CollisionCueFilter();
 		this.rocks.forEach(([, sprite]): void => sprite.destroy());
 		this.rocks.length = 0;
 		this.views.forEach((view: PlanetView): void => view.destroy());
