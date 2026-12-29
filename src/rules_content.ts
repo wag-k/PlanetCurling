@@ -112,9 +112,9 @@ export class RulesContent {
 			]),
 			new RulePage("HOW TO PLAY", [
 				new RuleSection("THROW A PLANET", [
-					new RuleLine("1. Drag your active planet."),
+					new RuleLine("1. Pull the marked planet back to aim."),
 					new RuleLine("2. The arrow shows launch direction and power."),
-					new RuleLine("3. The dotted line predicts its trajectory."),
+					new RuleLine("3. Dots predict its path. The diamond marks the end."),
 					new RuleLine("4. Release to launch."),
 					new RuleLine("5. The universe then advances " + simulationYears + ".")
 				]),
@@ -124,8 +124,8 @@ export class RulesContent {
 					new RuleLine("EVERY SHOT CHANGES THE GRAVITY FIELD.", RuleLineStyle.Emphasis)
 				]),
 				new RuleSection("PREDICTION / TRAIL", [
-					new RuleLine("DOTTED   Predicted trajectory at the moment of launch"),
-					new RuleLine("SOLID      Actual trajectory"),
+					new RuleLine("Dotted line: predicted path at launch."),
+					new RuleLine("Solid line: actual path."),
 					new RuleLine("Future planets can change the gravity field."),
 					new RuleLine("The actual path may later differ from the prediction.", RuleLineStyle.Emphasis)
 				])

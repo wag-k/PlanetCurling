@@ -3,7 +3,7 @@ import {GameBalance} from "./game_balance";
 import {GameHudView, OrientationNoticeView} from "./game_hud_view";
 import {GameModeSelectionView} from "./game_mode_view";
 import {GameSessionConfig} from "./game_session";
-import {CurlingStone, MatchController, MatchState, Player} from "./match_controller";
+import {CurlingStone, MatchController, MatchState} from "./match_controller";
 import {createPhysicsIntegrator} from "./physics_integrator";
 import {PhysicsWorld} from "./physics_world";
 import {LaunchGuideView, PlanetRenderer, PlanetView} from "./rendering";
@@ -18,8 +18,9 @@ import {Universe} from "./universe";
 
 /** PlanetCurlingのScene構築とController / Renderer / HUDの接続だけを担当します。 */
 function main(_param: g.GameMainParameterObject): void {
-	const scene: g.Scene = new g.Scene({game: g.game, assetIds: ["planet1", "planet2", "sun", "se"]});
-	const font: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: "sans-serif", size: 40});
+	const scene: g.Scene = new g.Scene({game: g.game, assetIds: ["titleSpace", "titleLogo", "orbs", "nebula", "se"]});
+	const font: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: ["Arial", "sans-serif"], size: 40});
+	const bold: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: ["Arial", "sans-serif"], fontWeight: "bold", size: 48});
 
 	scene.onLoad.add((): void => {
 		const layout: ResponsiveLayout = calculateCurrentLayout(g.game.width, g.game.height);
@@ -29,7 +30,7 @@ function main(_param: g.GameMainParameterObject): void {
 		const rulesState: RulesOverlayState = new RulesOverlayState(
 			RulesContent.createDefault(matchController.scoreEvaluator)
 		);
-		const renderer: PlanetRenderer = new PlanetRenderer(scene, GameBalance.WorldSpanMeters, layout);
+		const renderer: PlanetRenderer = new PlanetRenderer(scene, GameBalance.WorldSpanMeters, layout, bold);
 		const universe: Universe = new Universe(matchController, renderer, GameBalance.WorldSpanMeters, g.game.width);
 		const sessionConfig: GameSessionConfig = new GameSessionConfig();
 		const cpuTurnController: CpuTurnController = new CpuTurnController(
@@ -50,6 +51,7 @@ function main(_param: g.GameMainParameterObject): void {
 		const hud: GameHudView = new GameHudView(
 			scene,
 			font,
+			bold,
 			matchController,
 			renderer.trajectoryVisibility,
 			layout,
@@ -64,7 +66,7 @@ function main(_param: g.GameMainParameterObject): void {
 				rulesGate.runHumanInput((): void => {
 					if (!modeSelection.isVisible && cpuTurnController.isHumanStoneInputAllowed
 						&& matchController.activeStone === stone) {
-						universe.playerDrag(event.startDelta.x, event.startDelta.y);
+						if (universe.playerDrag(event.startDelta.x, event.startDelta.y)) launchGuide.modified();
 					}
 				});
 			});
@@ -72,7 +74,7 @@ function main(_param: g.GameMainParameterObject): void {
 				rulesGate.runHumanInput((): void => {
 					if (!modeSelection.isVisible && cpuTurnController.isHumanStoneInputAllowed
 						&& matchController.activeStone === stone) {
-						universe.releaseActiveStone();
+						if (universe.releaseActiveStone()) launchGuide.modified();
 					}
 				});
 			});
@@ -81,23 +83,18 @@ function main(_param: g.GameMainParameterObject): void {
 		/** 動的に生成されたStoneへ所有者色のViewと軌跡Viewを一度だけ追加します。 */
 		function synchronizeStoneViews(): void {
 			matchController.stones.forEach((stone: CurlingStone): void => {
-				const existing: PlanetView | undefined = renderer.findView(stone.body);
-				if (existing !== undefined) {
-					existing.setVisible(!stone.isAbsorbed);
-					existing.setInputActive(matchController.state === MatchState.Aiming
-					&& matchController.activeStone === stone && !stone.isAbsorbed
-						&& !modeSelection.isVisible && !rulesOverlay.isVisible && !scoreDetailsOverlay.isVisible
-						&& cpuTurnController.isHumanStoneInputAllowed);
-					return;
+				let view: PlanetView | undefined = renderer.findView(stone.body);
+				if (!view) {
+					renderer.addStoneTrajectory(stone);
+					view = renderer.addPlanet(stone.body, stone.owner);
+					bindStoneInput(stone, view);
 				}
-				renderer.addStoneTrajectory(stone);
-				const view: PlanetView = renderer.addPlanet(stone.body, stone.owner === Player.Red ? "planet1" : "planet2", true);
 				view.setVisible(!stone.isAbsorbed);
-				view.setInputActive(matchController.state === MatchState.Aiming
-					&& matchController.activeStone === stone && !stone.isAbsorbed
+				view.setInputActive(matchController.activeStone === stone && !stone.isAbsorbed
 					&& !modeSelection.isVisible && !rulesOverlay.isVisible && !scoreDetailsOverlay.isVisible
 					&& cpuTurnController.isHumanStoneInputAllowed);
-				bindStoneInput(stone, view);
+				// 人間とCPUの投球確定を同じ場所で拾い、モーダル中は演出も進めません。
+				if (stone.isReleased && !stone.isAbsorbed) view.advanceLaunch();
 			});
 		}
 
@@ -105,14 +102,14 @@ function main(_param: g.GameMainParameterObject): void {
 		function rebuildPlanetViews(): void {
 			renderer.clear();
 			renderer.setTargetOrbit(matchController.centralBody);
-			renderer.addPlanet(matchController.centralBody, "sun");
+			renderer.addPlanet(matchController.centralBody);
 			synchronizeStoneViews();
 			renderer.update();
 		}
 
 		const modeSelection: GameModeSelectionView = new GameModeSelectionView(
 			scene,
-			font,
+			bold,
 			layout,
 			sessionConfig,
 			(): void => {
@@ -121,27 +118,28 @@ function main(_param: g.GameMainParameterObject): void {
 				rebuildPlanetViews();
 			}
 		);
-		const rulesOverlay: RulesOverlayView = new RulesOverlayView(scene, font, layout, rulesState);
+		const rulesOverlay: RulesOverlayView = new RulesOverlayView(scene, font, bold, layout, rulesState);
 		const scoreDetailsOverlay: ScoreDetailsOverlayView = new ScoreDetailsOverlayView(
-			scene, font, layout, matchController
+			scene, font, bold, layout, matchController
 		);
+		const orientationNotice: OrientationNoticeView = new OrientationNoticeView(scene, bold, layout);
 		const rulesGate: RulesInteractionGate = new RulesInteractionGate(new ModalVisibilityGroup([
 			rulesOverlay,
-			scoreDetailsOverlay
+			scoreDetailsOverlay,
+			orientationNotice
 		]));
-		const orientationNotice: OrientationNoticeView = new OrientationNoticeView(scene, font, layout);
 
-		hud.rematchButton.onPointDown.add((): void => {
+		hud.result.rematchButton.onPointDown.add((): void => {
 			rulesGate.runHumanInput((): void => {
 				cpuTurnController.reset();
 				universe.newGame();
 				rebuildPlanetViews();
 			});
 		});
-		hud.changeModeButton.onPointDown.add((): void => {
+		hud.result.changeModeButton.onPointDown.add((): void => {
 			rulesGate.runHumanInput((): void => modeSelection.show());
 		});
-		hud.nextEndButton.onPointDown.add((): void => {
+		hud.result.nextEndButton.onPointDown.add((): void => {
 			rulesGate.runHumanInput((): void => {
 				cpuTurnController.reset();
 				if (universe.completeEndTransition()) rebuildPlanetViews();
@@ -163,15 +161,17 @@ function main(_param: g.GameMainParameterObject): void {
 		rebuildPlanetViews();
 		hud.update();
 		scene.onUpdate.add((): void => {
+			orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible);
 			rulesGate.runFrame((): void => {
+				if (modeSelection.isVisible) return;
 				universe.update(1 / g.game.fps);
-				if (!modeSelection.isVisible) cpuTurnController.update();
+				const cpuState: CpuTurnState = cpuTurnController.state;
+				cpuTurnController.update();
 				synchronizeStoneViews();
-				launchGuide.modified();
+				// CPUの照準が切り替わるときだけ、入力イベントなしで矢印を更新します。
+				if (cpuState !== cpuTurnController.state) launchGuide.modified();
 				hud.update();
 			});
-			orientationNotice.update();
-			scene.modified();
 		});
 	});
 	g.game.pushScene(scene);

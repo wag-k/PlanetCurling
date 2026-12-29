@@ -1,143 +1,81 @@
-import {MatchController} from "./match_controller";
+import {MatchController, Player} from "./match_controller";
+import {orb} from "./orb_view";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
-import {RulesVisibility} from "./rules_state";
-import {
-	formatScoreDistanceAu,
-	ScoreDetailKind,
-	ScoreDetailRow,
-	ScoreDetailsModel
-} from "./score_details";
+import {RulesVisibility, ScoreDetailsOverlayState} from "./rules_state";
+import {formatScoreDistanceAu, ScoreDetailKind, ScoreDetailRow, ScoreDetailsModel} from "./score_details";
+import {label, ModalFrame, palette, Panel, setLabel} from "./ui";
 
-/** Score Detailsの開閉だけを保持し、既存modalと同じpause方針へ接続します。 */
-export class ScoreDetailsOverlayState implements RulesVisibility {
-	/** modal表示中ならtrueです。 */
-	private visible: boolean = false;
-
-	/** 背面のPhysics・CPU・Turnを停止すべき表示状態を返します。 */
-	get isVisible(): boolean {
-		return this.visible;
-	}
-
-	/** 読み取り専用modalを表示状態にします。 */
-	show(): void {
-		this.visible = true;
-	}
-
-	/** modalを閉じ、背面ゲームを同じ状態から再開可能にします。 */
-	close(): void {
-		this.visible = false;
-	}
-}
-
-/** 現在Endの6 Stoneについて、得点式を再実装せず内訳を表にするAkashic Viewです。 */
+/** 現在Endの投球を、位置誤差・速度ペナルティ・実効誤差・得点の順に比較する読み取り専用の表です。 */
 export class ScoreDetailsOverlayView implements RulesVisibility {
-	/** 全画面背景を含み、背面入力を受け止めるmodal rootです。 */
-	readonly entity: g.E;
-	/** Score Detailsを閉じる大型touch targetです。 */
-	readonly closeButton: g.FilledRect;
-	/** 描画とApplication pauseで共有する開閉状態です。 */
-	readonly state: ScoreDetailsOverlayState;
-	/** 現在End Stoneの読み取り元です。 */
+	/** 背面の一時停止と共有する開閉状態です。 */
+	private readonly state: ScoreDetailsOverlayState = new ScoreDetailsOverlayState();
+	/** スコア内訳の読み取り元です。 */
 	private readonly controller: MatchController;
-	/** Score Details専用の配置とfont寸法です。 */
-	private readonly layout: ResponsiveLayout;
-	/** 開くたびに更新する題名labelです。 */
-	private readonly titleLabel: g.Label;
-	/** 6行×5列を固定再利用するStone内訳labelです。 */
-	private readonly rowLabels: g.Label[][] = [];
+	/** 背面を覆う共通の枠とタイトルです。 */
+	private readonly frame: ModalFrame;
+	/** 赤・青の各行で再利用するラベルです。 */
+	private readonly rows: g.Label[][] = [];
 
-	/** 現在Endを変更しない読み取り専用Score Details modalを生成します。 */
-	constructor(scene: g.Scene, font: g.Font, layout: ResponsiveLayout, controller: MatchController) {
+	/** 列の幅は見出しと数値で共通にし、チームごとの背景色だけを変えます。 */
+	constructor(scene: g.Scene, font: g.Font, bold: g.Font, layout: ResponsiveLayout, controller: MatchController) {
 		this.controller = controller;
-		this.layout = layout;
-		this.state = new ScoreDetailsOverlayState();
-		this.entity = new g.E({scene: scene, width: layout.logicalWidth, height: layout.logicalHeight});
-		scene.append(this.entity);
-		this.entity.append(new g.FilledRect({
-			scene: scene,
-			cssColor: "#01050a",
-			opacity: 0.94,
-			x: 0,
-			y: 0,
-			width: layout.logicalWidth,
-			height: layout.logicalHeight,
-			touchable: true
-		}));
-		this.entity.append(new g.FilledRect({
-			scene: scene,
-			cssColor: "#0b2033",
-			x: layout.scoreDetailsOverlayRect.x,
-			y: layout.scoreDetailsOverlayRect.y,
-			width: layout.scoreDetailsOverlayRect.width,
-			height: layout.scoreDetailsOverlayRect.height
-		}));
-		this.entity.append(new g.FilledRect({
-			scene: scene,
-			cssColor: "#102b42",
-			x: layout.scoreDetailsTableRect.x,
-			y: layout.scoreDetailsTableRect.y,
-			width: layout.scoreDetailsTableRect.width,
-			height: layout.scoreDetailsTableRect.height
-		}));
-		this.titleLabel = this.addLabel(scene, font, "", layout.rulesTitleFontSize,
-			layout.scoreDetailsOverlayRect.x + 40, layout.scoreDetailsOverlayRect.y + 24, "#ffffff");
-		this.closeButton = this.addButton(scene, font, layout.scoreDetailsCloseButtonRect, "CLOSE");
-		this.addLabel(scene, font, "STONE", layout.rulesHeadingFontSize,
-			layout.scoreDetailsTableRect.x + 24, layout.scoreDetailsTableRect.y + 18, "#80d8ff");
-		this.addLabel(scene, font, "POS ERR", layout.rulesHeadingFontSize,
-			layout.scoreDetailsTableRect.x + 170, layout.scoreDetailsTableRect.y + 18, "#80d8ff");
-		this.addLabel(scene, font, "SPEED PEN. (AU eq.)", layout.rulesHeadingFontSize,
-			layout.scoreDetailsTableRect.x + 360, layout.scoreDetailsTableRect.y + 18, "#80d8ff");
-		this.addLabel(scene, font, "EFFECTIVE", layout.rulesHeadingFontSize,
-			layout.scoreDetailsTableRect.x + 690, layout.scoreDetailsTableRect.y + 18, "#80d8ff");
-		this.addLabel(scene, font, "PTS", layout.rulesHeadingFontSize,
-			layout.scoreDetailsTableRect.x + 925, layout.scoreDetailsTableRect.y + 18, "#80d8ff");
-		const columnOffsets: number[] = [24, 170, 360, 690, 925];
-		for (let rowIndex: number = 0; rowIndex < 6; rowIndex += 1) {
-			const rowLabels: g.Label[] = [];
-			columnOffsets.forEach((offset: number): void => {
-				rowLabels.push(this.addLabel(scene, font, "", layout.rulesBodyFontSize,
-					layout.scoreDetailsTableRect.x + offset,
-					layout.scoreDetailsTableRect.y + 66 + rowIndex * 54 + (rowIndex >= 3 ? 12 : 0),
-					rowIndex < 3 ? "#ffb3b3" : "#b3e5fc"));
-			});
-			this.rowLabels.push(rowLabels);
+		const box: LayoutRect = layout.scoreDetailsOverlayRect;
+		this.frame = new ModalFrame(scene, bold, layout, box, layout.scoreDetailsCloseButtonRect, (): void => this.close());
+		const root: g.E = this.frame.root;
+		const table: LayoutRect = layout.scoreDetailsTableRect;
+		const height: number = Math.floor(table.height / (controller.maximumShotsPerEnd + 1));
+		const headings: string[] = ["STONE", "POS ERR", "SPEED PEN. (AU eq.)", "EFFECTIVE", "PTS"];
+		const columns: number[] = [0, 0.15, 0.35, 0.62, 0.85, 1].map((ratio: number): number => Math.round(table.width * ratio));
+		/** 見出し行が0、1投目以降が1から始まるセルの表示矩形です。 */
+		function cell(row: number, column: number): LayoutRect {
+			return table.area(columns[column] + 6, row * height, columns[column + 1] - columns[column] - 12, height);
 		}
-		this.addLabel(scene, font, "Final score = position error + radial-speed penalty.",
-			layout.rulesBodyFontSize, layout.scoreDetailsOverlayRect.x + 48,
-			layout.scoreDetailsOverlayRect.bottom - 136, "#ffd180");
-		this.addLabel(scene, font, "Rings show POSITION guides; radial speed can reduce the final score.",
-			layout.rulesDetailFontSize, layout.scoreDetailsOverlayRect.x + 48,
-			layout.scoreDetailsOverlayRect.bottom - 98, "#b0bec5");
-		this.closeButton.onPointDown.add((): void => this.close());
-		this.entity.hide();
+		new Panel(root, table.row(0, height - 2), palette.control);
+		headings.forEach((text: string, col: number): void => {
+			label(root, bold, cell(0, col), text, layout.rulesHeadingFontSize, palette.ice);
+		});
+		for (let i: number = 0; i < controller.maximumShotsPerEnd; ++i) {
+			const red: boolean = i < controller.shotsPerPlayerPerEnd;
+			const color: string = red ? palette.red : palette.blue;
+			const row: LayoutRect = table.row((i + 1) * height + 2, height - 4);
+			new g.FilledRect({scene, parent: root, x: row.x, y: row.y, width: row.width, height: row.height,
+				cssColor: red ? "#29182f" : "#10254a"});
+			new g.FilledRect({scene, parent: root, x: row.x, y: row.y, width: 5, height: row.height, cssColor: color});
+			orb(root, 38, red ? Player.Red : Player.Blue, row.x + 36, row.y + row.height / 2);
+			this.rows.push(headings.map((_, col: number): g.Label => {
+				const key: boolean = col === 0 || col === headings.length - 1;
+				return label(root, key ? bold : font, cell(i + 1, col), "", key ? layout.turnFontSize : layout.bodyFontSize,
+					key ? color : palette.white);
+			}));
+		}
+		label(root, bold, box.row(554, 40, 28), "Effective error = position error + radial-speed penalty",
+			layout.rulesHeadingFontSize, palette.gold);
+		label(root, font, box.row(596, 34, 28), "The rings show position only. Scores use unrounded values.",
+			layout.rulesBodyFontSize, palette.white);
+		label(root, font, box.row(632, 32, 28), "ABS = absorbed by the Sun (0 points)     /     - = no value",
+			layout.rulesDetailFontSize, palette.muted);
 	}
 
-	/** Score Detailsが背面のgame updateと入力を止める場合にtrueを返します。 */
+	/** 背面の更新を止めるかどうかを返します。 */
 	get isVisible(): boolean {
 		return this.state.isVisible;
 	}
 
-	/** 現在Endの最新物理状態を読み取り、modalを最前面表示します。 */
+	/** 開いた時点で一度だけ既存の計算結果を読み取ります。 */
 	show(): void {
 		const model: ScoreDetailsModel = ScoreDetailsModel.fromMatchController(this.controller);
-		this.titleLabel.text = "SCORE DETAILS  —  END " + model.endNumber;
-		this.titleLabel.invalidate();
-		model.rows.forEach((row: ScoreDetailRow, index: number): void => {
-			const cells: string[] = this.formatRow(row);
-			this.rowLabels[index].forEach((label: g.Label, columnIndex: number): void => {
-				label.text = cells[columnIndex];
-				label.invalidate();
-			});
+		setLabel(this.frame.title, "SCORE DETAILS   /   END " + model.endNumber);
+		model.rows.forEach((row: ScoreDetailRow, i: number): void => {
+			this.formatRow(row).forEach((text: string, col: number): void => setLabel(this.rows[i][col], text));
 		});
 		this.state.show();
-		this.entity.show();
+		this.frame.root.show();
 	}
 
-	/** modalを閉じ、ControllerやTrajectoryへ変更を加えません。 */
+	/** 盤面や予測を作り直さずに表示を閉じます。 */
 	close(): void {
 		this.state.close();
-		this.entity.hide();
+		this.frame.root.hide();
 	}
 
 	/** 1 StoneのSI単位内訳を固定列のAU表記へ変換します。 */
@@ -151,44 +89,5 @@ export class ScoreDetailsOverlayView implements RulesVisibility {
 			formatScoreDistanceAu(row.evaluation!.effectiveOrbitErrorMetres),
 			String(row.points)
 		];
-	}
-
-	/** Score Details rootへ単一行labelを生成します。 */
-	private addLabel(
-		scene: g.Scene,
-		font: g.Font,
-		text: string,
-		fontSize: number,
-		x: number,
-		y: number,
-		color: string
-	): g.Label {
-		return new g.Label({
-			scene: scene,
-			parent: this.entity,
-			font: font,
-			text: text,
-			fontSize: fontSize,
-			x: x,
-			y: y,
-			textColor: color
-		});
-	}
-
-	/** 大型touch targetと中央寄せlabelを生成し、buttonを返します。 */
-	private addButton(scene: g.Scene, font: g.Font, rect: LayoutRect, text: string): g.FilledRect {
-		const button: g.FilledRect = new g.FilledRect({
-			scene: scene,
-			parent: this.entity,
-			cssColor: "#69404a",
-			x: rect.x,
-			y: rect.y,
-			width: rect.width,
-			height: rect.height,
-			touchable: true
-		});
-		this.addLabel(scene, font, text, this.layout.buttonFontSize,
-			rect.x + 24, rect.y + (rect.height - this.layout.buttonFontSize) / 2, "#ffffff");
-		return button;
 	}
 }

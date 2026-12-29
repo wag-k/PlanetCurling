@@ -1,0 +1,247 @@
+import {GameClient, GameContext, RunnerGame} from "@akashic/headless-akashic";
+import * as path from "path";
+import {CpuSettings} from "../src/cpu_settings";
+import {GameBalance} from "../src/game_balance";
+import {LayoutRect, ResponsiveLayout} from "../src/responsive_layout";
+import {Setting} from "../src/setting";
+
+/** 実際に表示されているEntityだけを集め、非表示のモーダルやボタンを除外します。 */
+function visibleEntities(parent: g.Scene | g.E): g.E[] {
+	const result: g.E[] = [];
+	(parent.children || []).forEach((child: g.E): void => {
+		if (child.visible()) result.push(child, ...visibleEntities(child));
+	});
+	return result;
+}
+
+/** Akashicの実際の入力経路を通して、矩形の中央を1回タップします。 */
+function tap(context: GameContext, client: GameClient<RunnerGame>, rect: LayoutRect): void {
+	const x: number = rect.x + rect.width / 2;
+	const y: number = rect.y + rect.height / 2;
+	client.sendPointDown(x, y, 1);
+	client.sendPointUp(x, y, 1);
+	context.step();
+}
+
+/** 固定論理解像度で生成したSceneの子要素を操作して、描画と入力の整合を確認します。 */
+describe("PlanetCurling playfield", (): void => {
+	const layout: ResponsiveLayout = ResponsiveLayout.calculate(1280, 720, 1280, 720);
+	let context: GameContext;
+	let client: GameClient<RunnerGame>;
+	let scene: g.Scene;
+
+	beforeEach(async (): Promise<void> => {
+		context = new GameContext({gameJsonPath: path.join(__dirname, "..", "game.json")});
+		client = await context.getGameClient();
+		context.step();
+		scene = client.game!.scene()! as unknown as g.Scene;
+	});
+	afterEach(async (): Promise<void> => context.destroy());
+
+	/** ゲーム盤の大型透明入力領域だけを選びます。 */
+	function stoneInputs(): g.E[] {
+		return visibleEntities(scene).filter((node): boolean => node.touchable && node.width === layout.stoneTouchTargetSize);
+	}
+
+	/** HUDの小さなアイコンと太陽を除き、盤上の惑星だけを投球順で返します。 */
+	function boardPlanets(): g.Sprite[] {
+		return visibleEntities(scene).filter((node): node is g.Sprite =>
+			!!(node as g.Sprite).src && node.width === layout.stoneSpriteSize && node.anchorX === 0.5 && node.anchorY === 0.5);
+	}
+
+	it("太陽・軌道・操作中の惑星を物理座標の中心に揃え、投球中は入力を外す", (): void => {
+		expect(stoneInputs()).toHaveLength(0);
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		const entities: g.E[] = visibleEntities(scene);
+		const pixelsPerMetre: number = layout.boardRect.width / GameBalance.WorldSpanMeters;
+		const x: number = Math.floor(GameBalance.ShotStartXMetres * pixelsPerMetre);
+		const y: number = Math.floor(GameBalance.ShotStartYMetres * pixelsPerMetre);
+		const sunX: number = Math.floor(GameBalance.CentralBodyStartXMetres * pixelsPerMetre);
+		const sunY: number = Math.floor(GameBalance.CentralBodyStartYMetres * pixelsPerMetre);
+		const bodies: g.E[] = entities.filter((e): boolean => !!(e as g.Sprite).src && e.anchorX === 0.5 && e.anchorY === 0.5);
+		expect(bodies).toEqual(expect.arrayContaining([
+			expect.objectContaining({x: sunX, y: sunY, width: layout.sunSpriteSize, srcX: 256, srcY: 0}),
+			expect.objectContaining({x, y, width: layout.stoneSpriteSize, srcX: 0, srcY: 0, srcWidth: 128, srcHeight: 128})
+		]));
+		const target: g.E = entities.filter((e): boolean => (e as g.Label).text === "TARGET")[0];
+		expect((target.parent as g.E).parent).toMatchObject({x: sunX, y: sunY});
+		const path = entities.filter((e): boolean => "stone" in e)[0];
+		expect(path).toBeDefined();
+		expect(entities.indexOf(path)).toBeLessThan(entities.indexOf(target));
+		expect(entities.indexOf(target)).toBeLessThan(entities.indexOf(bodies[0]));
+		expect(stoneInputs()).toHaveLength(1);
+		const hit: g.E = stoneInputs()[0];
+		expect(hit.x + hit.width / 2).toBe(x);
+		expect(hit.y + hit.height / 2).toBe(y);
+		client.sendPointDown(x, y, 1);
+		client.sendPointMove(x - 28, y + 48, 1);
+		context.step();
+		expect(texts().some(text => text.indexOf("Release to launch") === 0 && text.endsWith("m/s"))).toBe(true);
+		client.sendPointUp(x - 28, y + 48, 1);
+		context.step();
+		expect(stoneInputs()).toHaveLength(0);
+		expect(texts()).toContain("RED SHOT");
+		expect(texts().some(text => text.indexOf("Release to launch") === 0)).toBe(false);
+	});
+
+	it("リリースした惑星だけが一度目をつぶり、弾んで通常の顔と大きさに戻る", (): void => {
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		const red = boardPlanets()[0];
+		const x = red.x;
+		const y = red.y;
+		client.sendPointDown(x, y, 1);
+		client.sendPointMove(x - 48, y + 92, 1);
+		context.step();
+		expect(red).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
+		client.sendPointUp(x - 48, y + 92, 1);
+		context.step();
+		expect(red.srcY).toBe(red.srcHeight);
+		expect(red.scaleX).toBeGreaterThan(1);
+		expect(red.scaleY).toBeLessThan(1);
+		// 太陽とチーム欄のアイコンは通常顔のままにします。
+		const squinting = visibleEntities(scene).filter(e => (e as g.Sprite).srcY === red.srcHeight);
+		expect(squinting).toEqual([red]);
+		for (let i = 0; i < 5; ++i) context.step();
+		expect(red.scaleY).toBeGreaterThan(red.scaleX);
+		expect(red.srcY).toBe(red.srcHeight);
+		expect(red.y).toBeLessThan(y);
+		for (let i = 0; i < client.game!.fps; ++i) context.step();
+		expect(red).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
+	});
+
+	it("照準待ちの静止盤面を毎フレーム再描画せず、入力すると再び同期する", (): void => {
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		for (let i: number = 0; i < client.game!.fps; ++i) context.step();
+		const target = visibleEntities(scene).filter(e => (e as g.Label).text === "TARGET")[0];
+		const center = (target.parent as g.E).parent as g.E;
+		const sync = jest.spyOn(center, "modified");
+		context.step();
+		expect(sync).not.toHaveBeenCalled();
+		const stone = stoneInputs()[0];
+		tap(context, client, new LayoutRect(stone.x, stone.y, stone.width, stone.height));
+		expect(sync).toHaveBeenCalled();
+		sync.mockRestore();
+	});
+
+	/** 操作ボタン・スコア・案内のうち、その時点で見えている文字を取得します。 */
+	function texts(): string[] {
+		return visibleEntities(scene).map((node: g.E): string => (node as g.Label).text).filter(Boolean);
+	}
+
+	it("タイトルのルール4ページを移動し、閉じるまで背面の対戦を開始しない", (): void => {
+		tap(context, client, layout.howToPlayButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["MATCH FORMAT", "THROW ORDER", "1 / 4"]));
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		tap(context, client, layout.rulesPreviousButtonRect);
+		expect(texts()).toContain("1 / 4");
+		tap(context, client, layout.rulesNextButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["GOAL & SCORE", "2 / 4"]));
+		expect(texts()).not.toContain("THROW ORDER");
+		tap(context, client, layout.rulesNextButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["PULL", "LAUNCH", "3 / 4"]));
+		tap(context, client, layout.rulesNextButtonRect);
+		tap(context, client, layout.rulesNextButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["COLLISIONS & TACTICS", "4 / 4"]));
+		tap(context, client, layout.rulesPreviousButtonRect);
+		expect(texts()).toContain("3 / 4");
+		tap(context, client, layout.rulesCloseButtonRect);
+		expect(texts()).not.toContain("3 / 4");
+		expect(stoneInputs()).toHaveLength(0);
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		expect(stoneInputs()).toHaveLength(1);
+	});
+
+	it("投球中に得点表を開くと年数・背面操作を停止し、閉じると再開する", (): void => {
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		const stone: g.E = stoneInputs()[0];
+		tap(context, client, new LayoutRect(stone.x, stone.y, stone.width, stone.height));
+		const year = texts().find(text => text.indexOf("Year ") === 0);
+		expect(year).toBeDefined();
+		const red = boardPlanets()[0];
+		const squashed = red.scaleY;
+		expect(squashed).toBeLessThan(1);
+		tap(context, client, layout.scoreDetailsButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["SCORE DETAILS   /   END 1", "R1", "B3", "EFFECTIVE"]));
+		tap(context, client, layout.trailsButtonRect);
+		for (let frame: number = 0; frame < 10; ++frame) context.step();
+		expect(texts()).toContain(year);
+		expect(red).toMatchObject({srcY: red.srcHeight, scaleY: squashed});
+		tap(context, client, layout.scoreDetailsCloseButtonRect);
+		for (let frame: number = 0; frame < 10; ++frame) context.step();
+		expect(texts()).not.toContain("EFFECTIVE");
+		expect(texts()).toContain("TRAILS  ON");
+		expect(texts().find(text => text.indexOf("Year ") === 0)).not.toBe(year);
+		expect(red.srcY).toBe(red.srcHeight);
+		expect(red.scaleY).toBeGreaterThan(squashed);
+	});
+
+	/** 速度を与えずに手番の惑星をリリースし、物理シミュレーションが終わるまで進めます。 */
+	function playEnd(): void {
+		const shotFrames: number = Math.ceil(Setting.SimulationDurationPerShotSeconds
+			/ Setting.SimulationSecondsPerSecond * client.game!.fps);
+		for (let i: number = 0; i < Setting.ShotsPerPlayerPerEnd * 2; ++i) {
+			const targets = stoneInputs();
+			expect(targets).toHaveLength(1);
+			const stone: g.E = targets[0];
+			tap(context, client, new LayoutRect(stone.x, stone.y, stone.width, stone.height));
+			for (let frame: number = 0; frame <= shotFrames; ++frame) context.step();
+		}
+	}
+
+	it("2エンドの盤面操作、結果ボタン、再戦を切り替える", (): void => {
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["LOCAL 2P", "RED TURN", "END 1 / 2"]));
+		playEnd();
+		expect(texts()).toEqual(expect.arrayContaining(["END 1 COMPLETE", "NEXT END", "BLUE STARTS NEXT END"]));
+		expect(texts()).not.toContain("REMATCH");
+		expect(stoneInputs()).toHaveLength(0);
+		tap(context, client, layout.nextEndButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["END 2 / 2", "BLUE TURN", "B1    -"]));
+		expect(texts()).not.toContain("NEXT END");
+		playEnd();
+		expect(texts()).toEqual(expect.arrayContaining(["FINAL SCORE", "END 1", "END 2", "MATCH TOTAL", "CHANGE MODE", "REMATCH"]));
+		expect(texts()).not.toContain("NEXT END");
+		tap(context, client, layout.rematchButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["LOCAL 2P", "END 1 / 2", "RED TURN"]));
+		expect(texts()).toEqual(expect.arrayContaining(["R1    -", "R2    -", "R3    -", "B1    -", "B2    -", "B3    -"]));
+		expect(texts().filter(text => text === "0")).toHaveLength(4);
+		expect(texts()).not.toContain("FINAL SCORE");
+		expect(stoneInputs()).toHaveLength(1);
+	}, 20000);
+
+	it("CPU難易度と表示設定を切り替え、CPU思考中は投球を受け付けない", (): void => {
+		tap(context, client, layout.easyDifficultyButtonRect);
+		tap(context, client, layout.vsCpuButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["VS CPU   /   EASY", "YOUR TURN", "PREDICTION  ON", "TRAILS  ON"]));
+		tap(context, client, layout.predictionButtonRect);
+		tap(context, client, layout.trailsButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["PREDICTION  OFF", "TRAILS  OFF"]));
+		const stone = stoneInputs()[0];
+		tap(context, client, new LayoutRect(stone.x, stone.y, stone.width, stone.height));
+		expect(texts().some(text => text.indexOf("Year ") === 0)).toBe(true);
+		const frames = Math.ceil(Setting.SimulationDurationPerShotSeconds / Setting.SimulationSecondsPerSecond * client.game!.fps);
+		for (let i: number = 0; i <= frames; ++i) context.step();
+		expect(stoneInputs()).toHaveLength(0);
+		const thinking = texts().find(text => text.indexOf("CPU THINKING") === 0);
+		expect(thinking).toBeDefined();
+		tap(context, client, layout.rulesButtonRect);
+		for (let i: number = 0; i < 10; ++i) context.step();
+		expect(texts()).toEqual(expect.arrayContaining(["MATCH FORMAT", "1 / 4", thinking]));
+		tap(context, client, layout.rulesCloseButtonRect);
+		expect(texts()).not.toContain(thinking);
+		expect(stoneInputs()).toHaveLength(0);
+		const blue = boardPlanets().find(planet => planet.srcX === planet.srcWidth)!;
+		expect(blue.srcY).toBe(0);
+		// EASYの候補探索を進めても、予測を見せ終わるまでは目をつぶりません。
+		for (let i = 0; i < 60 && !texts().includes("CPU READY"); ++i) context.step();
+		expect(texts()).toContain("CPU READY");
+		for (let i = 1; i < CpuSettings.PreviewFrames; ++i) context.step();
+		expect(blue).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
+		context.step();
+		expect(blue.srcY).toBe(blue.srcHeight);
+		expect(blue.scaleY).toBeLessThan(1);
+		expect(stoneInputs()).toHaveLength(0);
+		for (let i = 0; i < client.game!.fps; ++i) context.step();
+		expect(blue).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
+	}, 30000);
+});

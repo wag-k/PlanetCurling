@@ -62,7 +62,8 @@ export class Universe {
 	 * AimingとMatchFinishedでは時間を止め、Simulatingだけを6時間固定dtで進めます。
 	 */
 	update(realSeconds: number): void {
-		if (this.matchController.state === MatchState.Simulating) {
+		const advancing: boolean = this.matchController.state === MatchState.Simulating;
+		if (advancing) {
 			this.matchController.advanceSimulation(realSeconds * Setting.SimulationSecondsPerSecond);
 		} else if (this.matchController.state === MatchState.TurnTransition) {
 			this.matchController.completeTurnTransition();
@@ -72,7 +73,8 @@ export class Universe {
 		if (collisionEvents.length > 0) {
 			this.renderer.addCollisionEffects(collisionEvents);
 		}
-		this.renderer.update();
+		// 手番待ちでは天体・軌跡は動かず、直前の衝突演出だけが継続する場合があります。
+		this.renderer.update(advancing);
 	}
 
 	/** 画面上の累積ドラッグ量を初速度へ変換し、現在のactiveStoneだけへ設定します。 */

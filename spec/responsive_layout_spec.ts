@@ -1,6 +1,15 @@
-import {LayoutMode, LayoutRect, ResponsiveLayout} from "../src/responsive_layout";
+import {calculateCurrentLayout, LayoutMode, LayoutRect, ResponsiveLayout} from "../src/responsive_layout";
 
 describe("ResponsiveLayout", (): void => {
+	it("回転監視では同一サイズのレイアウトだけを再利用する", (): void => {
+		const portrait: ResponsiveLayout = ResponsiveLayout.calculate(1280, 720, 390, 844);
+		const current: ResponsiveLayout = calculateCurrentLayout(1280, 720, portrait);
+		expect(current).not.toBe(portrait);
+		expect(current.shouldBlockForPortrait).toBe(false);
+		expect(calculateCurrentLayout(1280, 720, current)).toBe(current);
+		expect(calculateCurrentLayout(1440, 810, current)).not.toBe(current);
+	});
+
 	it("1280×720論理解像度を720×720盤面と右560px HUDへ分離する", (): void => {
 		const layout: ResponsiveLayout = ResponsiveLayout.calculate(1280, 720, 1920, 1080);
 
@@ -106,6 +115,9 @@ describe("ResponsiveLayout", (): void => {
 		expect(layout.hudRect.contains(layout.trailsButtonRect)).toBe(true);
 		expect(layout.hudRect.contains(layout.scoreDetailsButtonRect)).toBe(true);
 		expect(layout.hudRect.contains(layout.rulesButtonRect)).toBe(true);
+		expect(layout.boardRect.contains(layout.boardLogoRect)).toBe(true);
+		expect(layout.boardRect.contains(layout.legendRect)).toBe(true);
+		expect(layout.legendRect.y).toBeGreaterThan(layout.boardLogoRect.bottom);
 		expect(layout.boardRect.contains(layout.resultOverlayRect)).toBe(true);
 		expect(layout.resultOverlayRect.contains(layout.rematchButtonRect)).toBe(true);
 		expect(layout.resultOverlayRect.contains(layout.changeModeButtonRect)).toBe(true);
@@ -119,6 +131,12 @@ describe("ResponsiveLayout", (): void => {
 		expect(layout.modeSelectionOverlayRect.contains(layout.howToPlayButtonRect)).toBe(true);
 		expect(layout.screenRect.contains(layout.rulesOverlayRect)).toBe(true);
 		expect(layout.rulesOverlayRect.contains(layout.rulesContentRect)).toBe(true);
+		expect(layout.rulesContentRect.contains(layout.rulesTextRect)).toBe(true);
+		expect(layout.rulesContentRect.contains(layout.rulesFigureRect)).toBe(true);
+		expect(layout.rulesTextRect.right).toBeLessThan(layout.rulesFigureRect.x);
+		expect(layout.rulesCloseButtonRect.bottom).toBeLessThan(layout.rulesContentRect.y);
+		expect(layout.rulesContentRect.bottom).toBeLessThan(layout.rulesPreviousButtonRect.y);
+		expect(layout.rulesContentRect.bottom).toBeLessThan(layout.rulesNextButtonRect.y);
 		expect(layout.rulesOverlayRect.contains(layout.rulesCloseButtonRect)).toBe(true);
 		expect(layout.rulesOverlayRect.contains(layout.rulesPreviousButtonRect)).toBe(true);
 		expect(layout.rulesOverlayRect.contains(layout.rulesNextButtonRect)).toBe(true);
@@ -138,6 +156,22 @@ describe("ResponsiveLayout", (): void => {
 		expect(centerTarget.height).toBeGreaterThan(visualStoneSize);
 		expect(layout.boardRect.contains(centerTarget)).toBe(true);
 		expect(layout.boardRect.contains(edgeTarget)).toBe(true);
+	});
+
+	it.each([[1280, 720], [844, 390], [768, 1024]])("タイトルのロゴと操作領域が%d×%dで重ならない", (w, h): void => {
+		const layout = ResponsiveLayout.calculate(1280, 720, w, h);
+		const buttons: LayoutRect[] = [
+			layout.easyDifficultyButtonRect, layout.normalDifficultyButtonRect, layout.hardDifficultyButtonRect,
+			layout.vsCpuButtonRect, layout.localTwoPlayerButtonRect, layout.howToPlayButtonRect
+		];
+		expect(layout.screenRect.contains(layout.logoRect)).toBe(true);
+		buttons.forEach((rect, index): void => {
+			expect(rect.height).toBeGreaterThanOrEqual(64);
+			expect(rect.y).toBeGreaterThan(layout.logoRect.bottom);
+			buttons.slice(index + 1).forEach((other): void => {
+				expect(rect.right < other.x || rect.bottom < other.y).toBe(true);
+			});
+		});
 	});
 
 	it("activeStone中心が変わると透明touch targetも追従する", (): void => {

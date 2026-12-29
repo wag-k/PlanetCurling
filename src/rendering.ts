@@ -1,10 +1,12 @@
-import {CollisionEvent, CollisionEventKind} from "./collision";
+import {CollisionEvent} from "./collision";
 import {CollisionPresentationEvent, TrajectoryVisibility} from "./game_presentation";
 import {CurlingStone, Player} from "./match_controller";
+import {orb, OrbHalo, OrbLaunch} from "./orb_view";
 import {Planet} from "./planet";
-import {LayoutMode, LayoutRect, ResponsiveLayout} from "./responsive_layout";
+import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
 import {createScoringRingDefinitions, ScoringRingDefinition, ScoringRingKind} from "./scoring_ring";
 import {TrajectoryPoint} from "./trajectory";
+import {label, line, palette, Panel, predictionEnd} from "./ui";
 
 /** Aiming中だけactiveStoneから実際の発射方向へ伸び、速度強度を表示上だけclampするGuideです。 */
 export class LaunchGuideView extends g.E {
@@ -46,146 +48,145 @@ export class LaunchGuideView extends g.E {
 			+ metersToPixels(stone.body.pos.y, this.worldSpanMeters, viewport);
 		const startX: number = stoneX + unitX * this.layout.launchGuideStartOffset;
 		const startY: number = stoneY + unitY * this.layout.launchGuideStartOffset;
-		const length: number = Math.max(
-			this.layout.launchGuideMinimumLength,
-			Math.min(this.layout.launchGuideMaximumLength, magnitude / 120)
-		);
-		const endX: number = startX + unitX * length;
-		const endY: number = startY + unitY * length;
-		this.drawSegment(renderer, startX, startY, endX, endY, this.layout.launchGuideWidth);
-		this.drawSegment(renderer, endX, endY, endX - unitX * 18 - unitY * 12,
-			endY - unitY * 18 + unitX * 12, this.layout.launchGuideWidth - 1);
-		this.drawSegment(renderer, endX, endY, endX - unitX * 18 + unitY * 12,
-			endY - unitY * 18 - unitX * 12, this.layout.launchGuideWidth - 1);
-		const markerSize: number = this.layout.launchGuideEndpointSize;
-		renderer.fillRect(endX - markerSize / 2, endY - markerSize / 2, markerSize, markerSize, "#fff59d");
-		return true;
-	}
-
-	/** 2点を指定幅の回転矩形で結びます。 */
-	private drawSegment(renderer: g.Renderer, startX: number, startY: number, endX: number, endY: number, width: number): void {
-		const deltaX: number = endX - startX;
-		const deltaY: number = endY - startY;
-		const length: number = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+		// 一般的な数百m/sの投球でも差が読める表示倍率です。実際の発射速度は変更しません。
+		const length: number = Math.min(this.layout.launchGuideMaximumLength,
+			this.layout.launchGuideMinimumLength + magnitude / 8);
+		const width: number = this.layout.launchGuideWidth;
+		const head: number = this.layout.launchGuideEndpointSize;
 		renderer.save();
 		renderer.translate(startX, startY);
-		renderer.transform([deltaX / length, deltaY / length, -deltaY / length, deltaX / length, 0, 0]);
-		renderer.fillRect(0, -width / 2, length, width, "#fff59d");
+		renderer.transform([unitX, unitY, -unitY, unitX, 0, 0]);
+		for (let pass: number = 0; pass < 2; ++pass) {
+			const color: string = pass === 0 ? palette.space : palette.gold;
+			const w: number = pass === 0 ? width + 4 : width;
+			renderer.fillRect(0, -w / 2, length, w, color);
+			line(renderer, length + 1, 1, length - head * 1.3, -head, w, color);
+			line(renderer, length + 1, -1, length - head * 1.3, head, w, color);
+		}
 		renderer.restore();
+		return true;
 	}
 }
 
-/** 中心天体を追従し、位置誤差の得点帯を点線の同心円で示すViewです。 */
+/** 物理半径から計算した7本の円と引出線を1枚にキャッシュし、太陽の移動時には平行移動だけを行います。 */
+class OrbitGuide extends g.CacheableE {
+	/** 半径・境界種別は得点ガイドの定義をそのまま使用します。 */
+	private readonly rings: ScoringRingDefinition[];
+	/** 世界内の距離1mあたりの論理pxです。 */
+	private readonly pixelsPerMetre: number;
+	/** 小画面で線幅を補正する値です。 */
+	private readonly boost: number;
+	/** 外周からラベル中心までを含む半径（論理px）です。 */
+	private readonly extent: number;
+
+	/** キャッシュの原点と注釈を中心天体からの相対座標で配置します。 */
+	constructor(parent: g.E, captions: g.E, layout: ResponsiveLayout, font: g.Font, pixelsPerMetre: number) {
+		const rings: ScoringRingDefinition[] = createScoringRingDefinitions();
+		const extent: number = Math.ceil(rings[rings.length - 1].radiusMetres * pixelsPerMetre) + 54;
+		super({scene: parent.scene, parent, x: -extent, y: -extent, width: extent * 2, height: extent * 2});
+		this.rings = rings;
+		this.pixelsPerMetre = pixelsPerMetre;
+		this.boost = layout.targetOrbitDotBoost;
+		this.extent = extent;
+		rings.forEach((ring: ScoringRingDefinition): void => {
+			if (!ring.label) return;
+			const angle: number = this.labelAngle(ring.kind);
+			const x: number = Math.round(Math.cos(angle) * extent);
+			const y: number = Math.round(Math.sin(angle) * extent);
+			const width: number = ring.kind === ScoringRingKind.Target ? 110 : 62;
+			const rect = new LayoutRect(x - width / 2, y - 16, width, 32);
+			const box = new Panel(captions, rect, palette.space, ring.color);
+			label(box, font, new LayoutRect(0, 0, width, rect.height), ring.label, layout.ringFontSize, ring.color);
+		});
+	}
+
+	/** 目標だけを連続した発光線、位置の境界を異なる長さの破線で描き分けます。 */
+	renderCache(r: g.Renderer): void {
+		r.translate(this.extent, this.extent);
+		this.rings.forEach((ring: ScoringRingDefinition): void => {
+			const radius: number = ring.radiusMetres * this.pixelsPerMetre;
+			const target: boolean = ring.kind === ScoringRingKind.Target;
+			const count: number = target ? 180 : 120 / ring.segmentStride;
+			const width: number = (ring.dotSizePixels + this.boost) / 2;
+			const arc: number = Math.PI * 2 * radius / count;
+			for (let i: number = 0; i < count; ++i) {
+				const a: number = i * Math.PI * 2 / count;
+				const c: number = Math.cos(a);
+				const s: number = Math.sin(a);
+				r.save();
+				r.transform([s, -c, c, s, radius * c, radius * s]);
+				if (target) {
+					r.fillRect(-arc / 2, -width * 2, arc + 1, width * 4, "rgba(48,211,255,0.12)");
+					r.fillRect(-arc / 2, -width, arc + 1, width * 2, "rgba(48,211,255,0.3)");
+					r.fillRect(-arc / 2, -width / 2, arc + 1, width, ring.color);
+				} else {
+					r.opacity(0.82 - (ring.segmentStride - 1) * 0.11);
+					const dash: number = Math.min(arc * 0.62, width * 2);
+					r.fillRect(-dash / 2, -width / 2, dash, width, ring.color);
+				}
+				r.restore();
+			}
+		});
+
+		this.rings.forEach((ring: ScoringRingDefinition): void => {
+			if (!ring.label) return;
+			const angle: number = this.labelAngle(ring.kind);
+			const c: number = Math.cos(angle);
+			const s: number = Math.sin(angle);
+			const radius: number = ring.radiusMetres * this.pixelsPerMetre;
+			line(r, c * radius, s * radius, c * this.extent, s * this.extent, 1.5, ring.color);
+			r.fillRect(c * radius - 3, s * radius - 3, 6, 6, ring.color);
+		});
+	}
+
+	/** 初期位置の左上にある投球を避け、上から右下へ順に各ラベルを配置します。 */
+	private labelAngle(kind: ScoringRingKind): number {
+		if (kind === ScoringRingKind.Target) return -Math.PI / 2;
+		if (kind === ScoringRingKind.ThreePointBoundary) return -Math.PI / 3;
+		if (kind === ScoringRingKind.TwoPointBoundary) return -Math.PI / 4;
+		return Math.PI / 4;
+	}
+}
+
+/** 軌道ガイドと注釈を同じ中心天体へ追従させます。 */
 export class TargetOrbitView {
-	/** すべてのリング片をまとめて移動する親Entityです。 */
+	/** 盤面上の太陽の中心を原点とする親Entityです。 */
 	readonly entity: g.E;
-
-	/** リングの中心として追従する動的な中心天体です。 */
-	private currentCentralBody: Planet;
-
+	/** 軌跡より上、惑星より下の層に置くラベルの共通原点です。 */
+	private readonly captions: g.E;
+	/** リセット後の新しい太陽へ切り替えるための参照です。 */
+	private centralBody: Planet;
 	/** 物理世界の表示幅（m）です。 */
 	private readonly worldSpanMeters: number;
+	/** 物理座標の投影先（論理px）です。 */
+	private readonly board: LayoutRect;
 
-	/** 物理世界の表示幅に対応する画面短辺（px）です。 */
-	private readonly viewportShortSidePixels: number;
-
-	/** Target Orbitのmobile向けdot補正を持つレイアウトです。 */
-	private readonly layout: ResponsiveLayout;
-	/** 色だけに依存しないTarget / 3 PT / 2 PT / 1 PTラベル用fontです。 */
-	private readonly labelFont: g.Font;
-
-	/** 位置誤差だけを示す同心円ガイドを生成します。 */
+	/** 相対位置が固定されたガイドを初回だけ作成します。 */
 	constructor(
-		scene: g.Scene,
-		parent: g.E,
-		centralBody: Planet,
-		worldSpanMeters: number,
-		layout: ResponsiveLayout,
-		labelFont: g.Font
+		scene: g.Scene, parent: g.E, foreground: g.E, centralBody: Planet, worldSpanMeters: number, layout: ResponsiveLayout, font: g.Font
 	) {
-		this.currentCentralBody = centralBody;
+		this.centralBody = centralBody;
 		this.worldSpanMeters = worldSpanMeters;
-		this.layout = layout;
-		this.labelFont = labelFont;
-		this.viewportShortSidePixels = layout.boardRect.width;
-		this.entity = new g.E({scene: scene});
-		createScoringRingDefinitions().forEach((definition: ScoringRingDefinition): void => {
-			this.addRing(scene, definition);
-			if (definition.label.length > 0) this.addRingLabel(scene, definition);
-		});
-		parent.append(this.entity);
+		this.board = layout.boardRect;
+		this.entity = new g.E({scene, parent});
+		this.captions = new g.E({scene, parent: foreground});
+		new OrbitGuide(this.entity, this.captions, layout, font, this.board.width / worldSpanMeters);
 		this.update();
 	}
 
-	/** New Game後の新しい中心天体へ追従先を切り替えます。 */
+	/** End切替時もガイドのキャッシュは再利用します。 */
 	setCentralBody(centralBody: Planet): void {
-		this.currentCentralBody = centralBody;
+		this.centralBody = centralBody;
 		this.update();
 	}
 
-	/** 中心天体の最新位置へリング群を同期します。 */
+	/** 太陽のSpriteと同じ座標変換でリングの原点を移します。 */
 	update(): void {
-		this.entity.x = metersToPixels(
-			this.currentCentralBody.pos.x,
-			this.worldSpanMeters,
-			this.viewportShortSidePixels
-		) + this.layout.boardRect.x;
-		this.entity.y = metersToPixels(
-			this.currentCentralBody.pos.y,
-			this.worldSpanMeters,
-			this.viewportShortSidePixels
-		) + this.layout.boardRect.y;
+		this.entity.x = this.board.x + metersToPixels(this.centralBody.pos.x, this.worldSpanMeters, this.board.width);
+		this.entity.y = this.board.y + metersToPixels(this.centralBody.pos.y, this.worldSpanMeters, this.board.width);
 		this.entity.modified();
-	}
-
-	/** 円周上へ小さなFilledRectを並べ、外部描画ライブラリなしの点線リングを追加します。 */
-	private addRing(scene: g.Scene, definition: ScoringRingDefinition): void {
-		const segmentCount: number = 72;
-		const adjustedDotSize: number = definition.dotSizePixels + this.layout.targetOrbitDotBoost;
-		const radiusPixels: number = metersToPixels(
-			definition.radiusMetres,
-			this.worldSpanMeters,
-			this.viewportShortSidePixels
-		);
-		for (let index: number = 0; index < segmentCount; index += definition.segmentStride) {
-			const angle: number = index / segmentCount * Math.PI * 2;
-			this.entity.append(new g.FilledRect({
-				scene: scene,
-				cssColor: definition.color,
-				x: Math.cos(angle) * radiusPixels - adjustedDotSize / 2,
-				y: Math.sin(angle) * radiusPixels - adjustedDotSize / 2,
-				width: adjustedDotSize,
-				height: adjustedDotSize
-			}));
-		}
-	}
-
-	/** 外側境界とTargetへ異なる方向に文字を置き、色を見なくてもリングの意味を示します。 */
-	private addRingLabel(scene: g.Scene, definition: ScoringRingDefinition): void {
-		const radiusPixels: number = metersToPixels(
-			definition.radiusMetres,
-			this.worldSpanMeters,
-			this.viewportShortSidePixels
-		);
-		const angle: number = this.getLabelAngle(definition.kind);
-		const fontSize: number = this.layout.mode === LayoutMode.DesktopLandscape ? 17 : 19;
-		this.entity.append(new g.Label({
-			scene: scene,
-			font: this.labelFont,
-			text: definition.label,
-			fontSize: fontSize,
-			textColor: definition.color,
-			x: Math.cos(angle) * radiusPixels - definition.label.length * fontSize * 0.25,
-			y: Math.sin(angle) * radiusPixels - fontSize / 2
-		}));
-	}
-
-	/** 1 PT / 2 PT / 3 PT / Target labelを盤面の異なる方向へ分散する角度を返します。 */
-	private getLabelAngle(kind: ScoringRingKind): number {
-		if (kind === ScoringRingKind.OnePointBoundary) return Math.PI * 0.22;
-		if (kind === ScoringRingKind.TwoPointBoundary) return 0;
-		if (kind === ScoringRingKind.ThreePointBoundary) return -Math.PI * 0.22;
-		return -Math.PI / 2;
+		this.captions.moveTo(this.entity.x, this.entity.y);
+		this.captions.modified();
 	}
 }
 
@@ -229,7 +230,7 @@ export class StoneTrajectoryView extends g.E {
 		this.worldSpanMeters = worldSpanMeters;
 		this.viewportShortSidePixels = layout.boardRect.width;
 		this.predictionColor = stone.owner === Player.Red ? "#ff8a80" : "#80d8ff";
-		this.actualColor = stone.owner === Player.Red ? "#d32f2f" : "#1976d2";
+		this.actualColor = stone.owner === Player.Red ? "#fc445c" : "#259cff";
 		this.visibility = visibility;
 		this.layout = layout;
 	}
@@ -241,109 +242,117 @@ export class StoneTrajectoryView extends g.E {
 		return true;
 	}
 
-	/** 予測sample点を間隔のある3px四方の点として描画します。 */
-	private drawPrediction(renderer: g.Renderer, points: TrajectoryPoint[]): void {
-		points.forEach((point: TrajectoryPoint, index: number): void => {
-			if (index % 2 !== 0) {
-				return;
+	/** 表示点だけを画面上の間隔で選び、低速でも点線が実線に見えないようにします。 */
+	private drawPrediction(r: g.Renderer, points: TrajectoryPoint[]): void {
+		const board: LayoutRect = this.layout.boardRect;
+		const size: number = this.layout.predictionDotSize;
+		const gap: number = size * 2.5;
+		let lastX: number = -Infinity;
+		let lastY: number = -Infinity;
+		r.save();
+		if (this.stone.isReleased) r.opacity(0.55);
+		for (let i: number = 0; i < points.length; ++i) {
+			const x: number = board.x + metersToPixels(points[i].xMetres, this.worldSpanMeters, this.viewportShortSidePixels);
+			const y: number = board.y + metersToPixels(points[i].yMetres, this.worldSpanMeters, this.viewportShortSidePixels);
+			const dx: number = x - lastX;
+			const dy: number = y - lastY;
+			if (dx * dx + dy * dy < gap * gap) continue;
+			lastX = x;
+			lastY = y;
+			r.fillRect(x - size / 2, y - size / 2, size, size, this.predictionColor);
+		}
+		// 終点は間引きに依存させず、照準時の最後のsampleへ中抜きの菱形を置きます。
+		if (points.length > 1 && !this.stone.isReleased) {
+			const last: TrajectoryPoint = points[points.length - 1];
+			const x: number = board.x + metersToPixels(last.xMetres, this.worldSpanMeters, board.width);
+			const y: number = board.y + metersToPixels(last.yMetres, this.worldSpanMeters, board.width);
+			predictionEnd(r, x, y, size + 5);
+		}
+		r.restore();
+	}
+
+	/** 同一pxに重なる点の描画を省き、全投球の記録を維持したまま実軌跡を結びます。 */
+	private drawActualTrajectory(r: g.Renderer, points: TrajectoryPoint[]): void {
+		if (points.length < 2) return;
+		const board: LayoutRect = this.layout.boardRect;
+		let x: number = board.x + metersToPixels(points[0].xMetres, this.worldSpanMeters, board.width);
+		let y: number = board.y + metersToPixels(points[0].yMetres, this.worldSpanMeters, board.width);
+		r.save();
+		r.opacity(this.stone.isAbsorbed ? 0.35 : 0.78);
+		for (let i: number = 1; i < points.length; ++i) {
+			const nextX: number = board.x + metersToPixels(points[i].xMetres, this.worldSpanMeters, board.width);
+			const nextY: number = board.y + metersToPixels(points[i].yMetres, this.worldSpanMeters, board.width);
+			if (x === nextX && y === nextY) continue;
+			if (!(Math.max(x, nextX) < board.x || Math.min(x, nextX) > board.right
+				|| Math.max(y, nextY) < board.y || Math.min(y, nextY) > board.bottom)) {
+				line(r, x, y, nextX, nextY, this.layout.trailWidth, this.actualColor);
 			}
-			const x: number = this.layout.boardRect.x
-				+ metersToPixels(point.xMetres, this.worldSpanMeters, this.viewportShortSidePixels);
-			const y: number = this.layout.boardRect.y
-				+ metersToPixels(point.yMetres, this.worldSpanMeters, this.viewportShortSidePixels);
-			const size: number = this.layout.predictionDotSize;
-			renderer.fillRect(x - size / 2, y - size / 2, size, size, this.predictionColor);
-		});
-	}
-
-	/** 実軌跡の隣接sample点を2px幅の線分で接続します。 */
-	private drawActualTrajectory(renderer: g.Renderer, points: TrajectoryPoint[]): void {
-		for (let index: number = 1; index < points.length; index += 1) {
-			const previousX: number = this.layout.boardRect.x + metersToPixels(
-				points[index - 1].xMetres,
-				this.worldSpanMeters,
-				this.viewportShortSidePixels
-			);
-			const previousY: number = this.layout.boardRect.y + metersToPixels(
-				points[index - 1].yMetres,
-				this.worldSpanMeters,
-				this.viewportShortSidePixels
-			);
-			const currentX: number = this.layout.boardRect.x + metersToPixels(
-				points[index].xMetres,
-				this.worldSpanMeters,
-				this.viewportShortSidePixels
-			);
-			const currentY: number = this.layout.boardRect.y + metersToPixels(
-				points[index].yMetres,
-				this.worldSpanMeters,
-				this.viewportShortSidePixels
-			);
-			this.drawLine(renderer, previousX, previousY, currentX, currentY);
+			x = nextX;
+			y = nextY;
 		}
-	}
-
-	/** Rendererの座標変換を使い、2点間を回転したFilledRect 1個で結びます。 */
-	private drawLine(renderer: g.Renderer, startX: number, startY: number, endX: number, endY: number): void {
-		const deltaX: number = endX - startX;
-		const deltaY: number = endY - startY;
-		const length: number = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-		if (length === 0) {
-			return;
-		}
-		const cosine: number = deltaX / length;
-		const sine: number = deltaY / length;
-		renderer.save();
-		renderer.translate(startX, startY);
-		renderer.transform([cosine, sine, -sine, cosine, 0, 0]);
-		renderer.fillRect(0, -this.layout.trailWidth / 2, length, this.layout.trailWidth, this.actualColor);
-		renderer.restore();
+		r.restore();
 	}
 }
 
-/** 衝突位置で短時間だけ拡大・減衰する、外部アセット不要のフラッシュ表示です。 */
-export class CollisionEffectView {
-	/** フラッシュと英語通知をまとめる描画Entityです。 */
-	readonly entity: g.E;
-	/** 表示開始後に経過した描画フレーム数です。 */
-	private elapsedFrames: number = 0;
-	/** エフェクトを表示する総フレーム数です。 */
-	private readonly durationFrames: number = 15;
+/** Actualの接触点だけに短い放射状の光を描き、判定位置の移動と混同させません。 */
+class ImpactBurst extends g.CacheableE {
+	/** 反発または吸収に対応する色です。 */
+	private readonly color: string;
 
-	/** 衝突種別に応じた色と衝突位置でフラッシュを生成します。 */
-	constructor(
-		scene: g.Scene,
-		parent: g.E,
-		event: CollisionEvent,
-		worldSpanMeters: number,
-		font: g.Font,
-		layout: ResponsiveLayout
-	) {
-		const viewportPixels: number = layout.boardRect.width;
-		const sizePixels: number = event.kind === CollisionEventKind.StoneCentralBody ? 32 : 22;
-		const presentation: CollisionPresentationEvent = new CollisionPresentationEvent(event);
-		this.entity = new g.E({scene: scene, parent: parent, width: 180, height: 70,
-			x: layout.boardRect.x + metersToPixels(event.position.x, worldSpanMeters, viewportPixels) - sizePixels / 2,
-			y: layout.boardRect.y + metersToPixels(event.position.y, worldSpanMeters, viewportPixels) - sizePixels / 2});
-		this.entity.append(new g.FilledRect({
-			scene: scene,
-			cssColor: event.kind === CollisionEventKind.StoneCentralBody ? "#ff6ec7" : "#fff176",
-			width: sizePixels,
-			height: sizePixels,
-			opacity: 0.9
-		}));
-		this.entity.append(new g.Label({scene: scene, font: font, text: presentation.text,
-			fontSize: presentation.isAbsorption ? 24 : 18, x: sizePixels + 5, y: 0,
-			textColor: presentation.isAbsorption ? "#ff80d5" : "#fff59d"}));
+	/** 拡大の基準を画像中央へ固定します。 */
+	constructor(parent: g.E, radius: number, color: string) {
+		super({scene: parent.scene, parent, width: radius * 2, height: radius * 2, anchorX: 0.5, anchorY: 0.5});
+		this.color = color;
 	}
 
-	/** 1フレーム進め、表示期間を終えた場合はfalseを返します。 */
+	/** 長短の光線を交互に並べて衝撃を表します。 */
+	renderCache(r: g.Renderer): void {
+		const radius: number = this.width / 2;
+		r.translate(radius, radius);
+		for (let i: number = 0; i < 16; ++i) {
+			const a: number = i * Math.PI / 8;
+			const x: number = Math.cos(a) * radius;
+			const y: number = Math.sin(a) * radius;
+			const length: number = i % 2 === 0 ? 1 : 0.72;
+			line(r, x * 0.45, y * 0.45, x * length, y * length, 3, i % 2 === 0 ? this.color : palette.white);
+		}
+	}
+}
+
+/** 接触点の光と、盤面内に収める短い通知をまとめた衝突演出です。 */
+export class CollisionEffectView {
+	/** 衝突位置に固定する描画原点です。 */
+	readonly entity: g.E;
+	/** 短時間だけ拡大する放射光です。 */
+	private readonly burst: ImpactBurst;
+	/** 表示開始後に経過した描画フレーム数です。 */
+	private elapsedFrames: number = 0;
+	/** 30fpsで0.5秒の表示です。 */
+	private readonly durationFrames: number = 15;
+
+	/** 太陽への吸収には大きな光と異なる文字色を使います。 */
+	constructor(scene: g.Scene, parent: g.E, event: CollisionEvent, worldSpanMeters: number, font: g.Font, layout: ResponsiveLayout) {
+		const board: LayoutRect = layout.boardRect;
+		const message = new CollisionPresentationEvent(event);
+		const color: string = message.isAbsorption ? "#ffa4e2" : palette.gold;
+		const x: number = board.x + metersToPixels(event.position.x, worldSpanMeters, board.width);
+		const y: number = board.y + metersToPixels(event.position.y, worldSpanMeters, board.width);
+		this.entity = new g.E({scene, parent, x, y});
+		this.burst = new ImpactBurst(this.entity, message.isAbsorption ? 54 : 40, color);
+		const width: number = message.isAbsorption ? 170 : 86;
+		const left: number = Math.max(board.x, Math.min(board.right - width, x - width / 2));
+		const rect = new LayoutRect(left - x, y > board.y + 90 ? -84 : 44, width, 38);
+		new Panel(this.entity, rect, palette.space, color);
+		label(this.entity, font, rect, message.text, layout.bodyFontSize, color);
+	}
+
+	/** 光だけを拡大して文字サイズは保ち、最後の半分でフェードアウトします。 */
 	update(): boolean {
 		this.elapsedFrames += 1;
 		const progress: number = this.elapsedFrames / this.durationFrames;
-		this.entity.opacity = Math.max(0, 0.9 * (1 - progress));
-		this.entity.scaleX = 1 + progress * 1.5;
-		this.entity.scaleY = 1 + progress * 1.5;
+		this.entity.opacity = Math.min(1, 2 * (1 - progress));
+		this.burst.scale(0.4 + progress);
+		this.burst.modified();
 		this.entity.modified();
 		return this.elapsedFrames < this.durationFrames;
 	}
@@ -367,6 +376,10 @@ export class PlanetView {
 	/** Stone用にだけ生成する、見た目と独立した透明タッチ領域です。 */
 	readonly inputEntity: g.FilledRect | undefined;
 
+	/** 天体の後ろの光と、人間の操作が可能な場合だけの目印です。 */
+	private readonly halo: OrbHalo;
+	/** 投球確定時に一度だけ生成し、次の手番で同じ惑星の演出を繰り返さないようにします。 */
+	private launch?: OrbLaunch;
 	/** 物理世界の表示幅（m）です。 */
 	private readonly worldSpanMeters: number;
 
@@ -383,32 +396,17 @@ export class PlanetView {
 	 * 天体Viewを生成します。
 	 * @param scene Spriteを配置するAkashic Scene
 	 * @param model 表示対象の物理モデル
-	 * @param imageAsset 天体画像
-	 * @param worldSpanMeters 画面短辺に対応する物理世界の長さ（m）
-	 * @param interactiveStone 大型透明touch targetを生成するStoneか
+	 * @param owner 投球の所有者です。中央天体には指定しません。
 	 */
-	constructor(
-		scene: g.Scene,
-		parent: g.E,
-		model: Planet,
-		imageAsset: g.ImageAsset,
-		worldSpanMeters: number,
-		interactiveStone: boolean,
-		layout: ResponsiveLayout
-	) {
+	constructor(scene: g.Scene, parent: g.E, model: Planet, worldSpanMeters: number, layout: ResponsiveLayout, owner?: Player) {
 		this.model = model;
 		this.worldSpanMeters = worldSpanMeters;
 		this.layout = layout;
 		this.viewportShortSidePixels = layout.boardRect.width;
-		this.entity = new g.Sprite({
-			scene: scene,
-			src: imageAsset,
-			scaleX: 0.2,
-			scaleY: 0.2,
-			touchable: false
-		});
-		parent.append(this.entity);
-		if (interactiveStone) {
+		const size: number = owner ? layout.stoneSpriteSize : layout.sunSpriteSize;
+		this.halo = new OrbHalo(parent, size, owner);
+		this.entity = orb(parent, size, owner);
+		if (owner !== undefined) {
 			this.inputEntity = new g.FilledRect({
 				scene: scene,
 				parent: parent,
@@ -430,23 +428,34 @@ export class PlanetView {
 		this.entity.y = this.layout.boardRect.y
 			+ metersToPixels(this.model.pos.y, this.worldSpanMeters, this.viewportShortSidePixels);
 		this.entity.modified();
+		this.halo.moveTo(this.entity.x, this.entity.y);
+		this.halo.modified();
 		if (this.inputEntity !== undefined) {
-			const visualCenterX: number = this.entity.x + this.entity.width * this.entity.scaleX / 2;
-			const visualCenterY: number = this.entity.y + this.entity.height * this.entity.scaleY / 2;
-			const touchRect: LayoutRect = this.layout.calculateStoneTouchTarget(visualCenterX, visualCenterY);
+			const touchRect: LayoutRect = this.layout.calculateStoneTouchTarget(this.entity.x, this.entity.y);
 			this.inputEntity.x = touchRect.x;
 			this.inputEntity.y = touchRect.y;
 			this.inputEntity.modified();
 		}
 	}
 
-	/** 天体Spriteと付随するベクトル表示をまとめて表示・非表示へ切り替えます。 */
+	/** 位置同期はドラッグ中にも走るので、演出は投球後のゲーム更新でだけ1コマ進めます。 */
+	advanceLaunch(): void {
+		if (!this.launch) {
+			this.launch = new OrbLaunch(this.entity, this.halo, this.model.velocity.x, this.model.velocity.y);
+		}
+		this.launch.advance();
+	}
+
+	/** 天体Spriteと光彩をまとめて表示・非表示へ切り替えます。 */
 	setVisible(visible: boolean): void {
+		if (this.visible === visible) return;
 		this.visible = visible;
 		if (visible) {
+			this.halo.show();
 			this.entity.show();
 		} else {
 			this.entity.hide();
+			this.halo.hide();
 			if (this.inputEntity !== undefined) this.inputEntity.hide();
 		}
 	}
@@ -454,6 +463,7 @@ export class PlanetView {
 	/** Aiming中のactiveStoneだけ大型透明touch targetを有効化します。 */
 	setInputActive(active: boolean): void {
 		if (this.inputEntity === undefined) return;
+		this.halo.setHighlight(active && this.visible);
 		if (active && this.visible) {
 			this.inputEntity.show();
 		} else {
@@ -464,6 +474,7 @@ export class PlanetView {
 	/** New Game時に、この天体へ対応するSpriteをSceneから破棄します。 */
 	destroy(): void {
 		if (this.inputEntity !== undefined) this.inputEntity.destroy();
+		this.halo.destroy();
 		this.entity.destroy();
 	}
 }
@@ -495,7 +506,7 @@ export class PlanetRenderer {
 	/** UIより背面で全投球の予測・実軌跡を描く固定レイヤーです。 */
 	private readonly trajectoryLayer: g.E;
 
-	/** UIより背面で天体と既存ベクトルを描く固定レイヤーです。 */
+	/** 軌跡の上に軌道ラベル、天体の順に描く固定レイヤーです。 */
 	private readonly planetLayer: g.E;
 
 	/** UIより背面、天体より前面で衝突フラッシュを描く固定レイヤーです。 */
@@ -504,17 +515,19 @@ export class PlanetRenderer {
 	/** 現在表示中の短時間衝突フラッシュです。 */
 	private readonly collisionEffects: CollisionEffectView[] = [];
 	/** 衝突通知に使う共有fontです。 */
-	private readonly effectFont: g.DynamicFont;
+	private readonly effectFont: g.Font;
 
 	/** 盤面の背面で中心天体を追従するターゲット軌道Viewです。 */
 	private targetOrbitView: TargetOrbitView | undefined;
 
 	/** 描画同期先を生成します。 */
-	constructor(scene: g.Scene, worldSpanMeters: number, layout: ResponsiveLayout) {
+	constructor(scene: g.Scene, worldSpanMeters: number, layout: ResponsiveLayout, bold: g.Font) {
 		this.scene = scene;
 		this.worldSpanMeters = worldSpanMeters;
 		this.layout = layout;
-		this.effectFont = new g.DynamicFont({game: g.game, fontFamily: "sans-serif", size: 28});
+		this.effectFont = bold;
+		const board: LayoutRect = layout.boardRect;
+		new g.Sprite({scene, parent: scene, src: scene.asset.getImageById("nebula"), x: board.x, y: board.y});
 		this.targetLayer = new g.E({scene: scene});
 		this.trajectoryLayer = new g.E({scene: scene});
 		this.planetLayer = new g.E({scene: scene});
@@ -526,16 +539,8 @@ export class PlanetRenderer {
 	}
 
 	/** 物理モデルに対応するViewを生成して返します。 */
-	addPlanet(model: Planet, imageAssetId: string, interactiveStone: boolean = false): PlanetView {
-		const view: PlanetView = new PlanetView(
-			this.scene,
-			this.planetLayer,
-			model,
-			this.scene.asset.getImageById(imageAssetId),
-			this.worldSpanMeters,
-			interactiveStone,
-			this.layout
-		);
+	addPlanet(model: Planet, owner?: Player): PlanetView {
+		const view = new PlanetView(this.scene, this.planetLayer, model, this.worldSpanMeters, this.layout, owner);
 		this.views.push(view);
 		return view;
 	}
@@ -560,6 +565,7 @@ export class PlanetRenderer {
 			this.targetOrbitView = new TargetOrbitView(
 				this.scene,
 				this.targetLayer,
+				this.planetLayer,
 				centralBody,
 				this.worldSpanMeters,
 				this.layout,
@@ -609,13 +615,13 @@ export class PlanetRenderer {
 		this.collisionEffects.splice(0, this.collisionEffects.length);
 	}
 
-	/** 全Viewを各物理モデルの最新状態へ同期します。 */
-	update(): void {
-		if (this.targetOrbitView !== undefined) {
-			this.targetOrbitView.update();
+	/** 入力時や物理進行時だけ全投球の再描画を要求し、衝突演出は盤面静止後も最後まで表示します。 */
+	update(boardChanged: boolean = true): void {
+		if (boardChanged) {
+			if (this.targetOrbitView !== undefined) this.targetOrbitView.update();
+			this.views.forEach((view: PlanetView): void => view.update());
+			this.trajectoryViews.forEach((view: StoneTrajectoryView): void => view.modified());
 		}
-		this.views.forEach((view: PlanetView): void => view.update());
-		this.trajectoryViews.forEach((view: StoneTrajectoryView): void => view.modified());
 		for (let index: number = this.collisionEffects.length - 1; index >= 0; index -= 1) {
 			if (!this.collisionEffects[index].update()) {
 				this.collisionEffects[index].destroy();

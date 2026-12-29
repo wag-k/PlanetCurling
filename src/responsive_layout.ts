@@ -40,6 +40,16 @@ export class LayoutRect {
 		return this.y + this.height;
 	}
 
+	/** 親矩形を基準に、子要素の論理座標と幅・高さを指定します。 */
+	area(x: number, y: number, width: number, height: number): LayoutRect {
+		return new LayoutRect(this.x + x, this.y + y, width, height);
+	}
+
+	/** 左右へ同じ余白を取り、行全体を使うラベルやボタンの領域を返します。 */
+	row(y: number, height: number, inset: number = 0): LayoutRect {
+		return this.area(inset, y, this.width - inset * 2, height);
+	}
+
 	/** 指定矩形がこの矩形内へ収まる場合にtrueを返します。 */
 	contains(other: LayoutRect): boolean {
 		return other.x >= this.x && other.y >= this.y
@@ -87,6 +97,12 @@ export class ResponsiveLayout {
 	readonly screenRect: LayoutRect;
 	/** HUD内側の共通余白です。 */
 	readonly margin: number;
+	/** 盤面の左上に置くゲーム名です。 */
+	readonly boardLogoRect: LayoutRect;
+	/** 盤面の下端に置く軌跡とリングの凡例です。 */
+	readonly legendRect: LayoutRect;
+	/** End番号と対戦モードの行です。 */
+	readonly matchHeaderRect: LayoutRect;
 	/** Red / Blue得点を配置する領域です。 */
 	readonly scoreRect: LayoutRect;
 	/** TurnとShotを配置する領域です。 */
@@ -111,8 +127,10 @@ export class ResponsiveLayout {
 	readonly changeModeButtonRect: LayoutRect;
 	/** EndTransition overlayから次Endを開始するタッチ領域です。 */
 	readonly nextEndButtonRect: LayoutRect;
-	/** 起動時Mode Selectionの中央panel領域です。 */
+	/** 右側のメインアートを避けた左側の操作領域です。 */
 	readonly modeSelectionOverlayRect: LayoutRect;
+	/** タイトルロゴの透過余白込みの配置領域です。 */
+	readonly logoRect: LayoutRect;
 	/** Mode SelectionのVs CPU開始タッチ領域です。 */
 	readonly vsCpuButtonRect: LayoutRect;
 	/** Mode SelectionのEasy難易度タッチ領域です。 */
@@ -129,6 +147,10 @@ export class ResponsiveLayout {
 	readonly rulesOverlayRect: LayoutRect;
 	/** Rules本文を配置するpanel内領域です。 */
 	readonly rulesContentRect: LayoutRect;
+	/** 基本説明を表示する左段です。 */
+	readonly rulesTextRect: LayoutRect;
+	/** 右段の図解または得点計算の補足欄です。 */
+	readonly rulesFigureRect: LayoutRect;
 	/** Rules Overlayを閉じるタッチ領域です。 */
 	readonly rulesCloseButtonRect: LayoutRect;
 	/** Rulesの前pageへ戻るタッチ領域です。 */
@@ -165,6 +187,12 @@ export class ResponsiveLayout {
 	readonly rulesDetailFontSize: number;
 	/** activeStoneだけに使う透明タッチ領域の一辺です。 */
 	readonly stoneTouchTargetSize: number;
+	/** 惑星の透明な縁を含む描画サイズ（論理px）です。 */
+	readonly stoneSpriteSize: number;
+	/** コロナを含めた太陽の描画サイズ（論理px）です。 */
+	readonly sunSpriteSize: number;
+	/** 盤面のリング注釈に使用する文字サイズ（論理px）です。 */
+	readonly ringFontSize: number;
 	/** Launch GuideをStoneから離して開始する距離です。 */
 	readonly launchGuideStartOffset: number;
 	/** Launch Guideの最小長です。 */
@@ -203,17 +231,20 @@ export class ResponsiveLayout {
 		this.margin = compact ? 24 : 28;
 		const contentX: number = this.hudRect.x + this.margin;
 		const contentWidth: number = this.hudRect.width - this.margin * 2;
-		this.scoreRect = new LayoutRect(contentX, 24, contentWidth, 52);
-		this.turnRect = new LayoutRect(contentX, 92, contentWidth, 82);
-		this.progressRect = new LayoutRect(contentX, 218, contentWidth, 76);
-		this.stoneStatusRect = new LayoutRect(contentX, 310, contentWidth, 116);
+		this.boardLogoRect = this.boardRect.area(18, 10, 202, 83);
+		this.legendRect = this.boardRect.row(boardSize - 94, 78, this.margin);
+		this.matchHeaderRect = new LayoutRect(contentX, 16, contentWidth, 44);
+		this.scoreRect = new LayoutRect(contentX, 74, contentWidth, 154);
+		this.turnRect = new LayoutRect(contentX, 243, contentWidth, 54);
+		this.progressRect = new LayoutRect(contentX, 300, contentWidth, 60);
+		this.stoneStatusRect = new LayoutRect(contentX, 382, contentWidth, 112);
 		const buttonGap: number = 12;
 		const buttonWidth: number = (contentWidth - buttonGap) / 2;
 		const buttonHeight: number = compact ? 72 : 68;
-		this.predictionButtonRect = new LayoutRect(contentX, 448, buttonWidth, buttonHeight);
-		this.trailsButtonRect = new LayoutRect(contentX + buttonWidth + buttonGap, 448, buttonWidth, buttonHeight);
-		this.scoreDetailsButtonRect = new LayoutRect(contentX, 532, buttonWidth, buttonHeight);
-		this.rulesButtonRect = new LayoutRect(contentX + buttonWidth + buttonGap, 532, buttonWidth, buttonHeight);
+		this.predictionButtonRect = new LayoutRect(contentX, 518, buttonWidth, buttonHeight);
+		this.trailsButtonRect = new LayoutRect(contentX + buttonWidth + buttonGap, 518, buttonWidth, buttonHeight);
+		this.scoreDetailsButtonRect = new LayoutRect(contentX, 606, buttonWidth, buttonHeight);
+		this.rulesButtonRect = new LayoutRect(contentX + buttonWidth + buttonGap, 606, buttonWidth, buttonHeight);
 		this.resultOverlayRect = new LayoutRect(
 			this.boardRect.x + (this.boardRect.width - 620) / 2,
 			this.boardRect.y + (this.boardRect.height - 500) / 2,
@@ -238,61 +269,46 @@ export class ResponsiveLayout {
 			260,
 			80
 		);
-		this.modeSelectionOverlayRect = new LayoutRect(160, 50, logicalWidth - 320, logicalHeight - 100);
-		this.vsCpuButtonRect = new LayoutRect(430, 178, 420, 82);
-		const difficultyWidth: number = 180;
-		const difficultyGap: number = 24;
-		const difficultyStartX: number = (logicalWidth - (difficultyWidth * 3 + difficultyGap * 2)) / 2;
-		this.easyDifficultyButtonRect = new LayoutRect(difficultyStartX, 334, difficultyWidth, 76);
-		this.normalDifficultyButtonRect = new LayoutRect(
-			difficultyStartX + difficultyWidth + difficultyGap, 334, difficultyWidth, 76
-		);
-		this.hardDifficultyButtonRect = new LayoutRect(
-			difficultyStartX + (difficultyWidth + difficultyGap) * 2, 334, difficultyWidth, 76
-		);
-		this.localTwoPlayerButtonRect = new LayoutRect(430, 488, 420, 82);
-		this.howToPlayButtonRect = new LayoutRect(430, 590, 420, 64);
-		this.rulesOverlayRect = new LayoutRect(70, 18, logicalWidth - 140, logicalHeight - 36);
-		this.rulesContentRect = new LayoutRect(
-			this.rulesOverlayRect.x + 40,
-			this.rulesOverlayRect.y + 68,
-			this.rulesOverlayRect.width - 80,
-			this.rulesOverlayRect.height - 176
-		);
-		this.rulesCloseButtonRect = new LayoutRect(this.rulesOverlayRect.right - 160, this.rulesOverlayRect.y + 18, 130, 64);
-		this.rulesPreviousButtonRect = new LayoutRect(this.rulesOverlayRect.x + 40, this.rulesOverlayRect.bottom - 82, 180, 64);
-		this.rulesNextButtonRect = new LayoutRect(this.rulesOverlayRect.x + 450, this.rulesOverlayRect.bottom - 82, 180, 64);
-		this.rulesPageIndicatorRect = new LayoutRect(
-			this.rulesOverlayRect.x + 255,
-			this.rulesOverlayRect.bottom - 68,
-			180,
-			44
-		);
-		this.scoreDetailsOverlayRect = new LayoutRect(70, 18, logicalWidth - 140, logicalHeight - 36);
-		this.scoreDetailsTableRect = new LayoutRect(
-			this.scoreDetailsOverlayRect.x + 40,
-			this.scoreDetailsOverlayRect.y + 100,
-			this.scoreDetailsOverlayRect.width - 80,
-			this.scoreDetailsOverlayRect.height - 210
-		);
-		this.scoreDetailsCloseButtonRect = new LayoutRect(
-			this.scoreDetailsOverlayRect.right - 160,
-			this.scoreDetailsOverlayRect.y + 18,
-			130,
-			64
-		);
-		this.turnOverlayRect = new LayoutRect(this.boardRect.x + 210, 48, 300, 56);
-		this.scoreFontSize = compact ? 34 : 32;
+		this.modeSelectionOverlayRect = new LayoutRect(54, 24, 444, logicalHeight - 48);
+		const menu: LayoutRect = this.modeSelectionOverlayRect;
+		this.logoRect = menu.area(-24, 0, 504, 206);
+		const levelWidth: number = (menu.width - 2 * buttonGap) / 3;
+		this.easyDifficultyButtonRect = menu.area(0, 276, levelWidth, 68);
+		this.normalDifficultyButtonRect = menu.area(levelWidth + buttonGap, 276, levelWidth, 68);
+		this.hardDifficultyButtonRect = menu.area((levelWidth + buttonGap) * 2, 276, levelWidth, 68);
+		this.vsCpuButtonRect = menu.row(366, 88);
+		this.localTwoPlayerButtonRect = menu.row(478, 78);
+		this.howToPlayButtonRect = menu.row(578, 72);
+		const modal = new LayoutRect(32, 16, logicalWidth - 64, logicalHeight - 32);
+		this.rulesOverlayRect = modal;
+		this.rulesContentRect = modal.row(100, modal.height - 202, 32);
+		const content: LayoutRect = this.rulesContentRect;
+		const firstWidth: number = Math.floor(content.width * 0.55);
+		this.rulesTextRect = content.area(0, 0, firstWidth, content.height);
+		this.rulesFigureRect = content.area(firstWidth + 24, 0, content.width - firstWidth - 24, content.height);
+		this.rulesCloseButtonRect = modal.area(modal.width - 180, 14, 148, 70);
+		const navY: number = modal.height - 86;
+		this.rulesPreviousButtonRect = modal.area(32, navY, 204, 70);
+		this.rulesNextButtonRect = modal.area(modal.width - 236, navY, 204, 70);
+		this.rulesPageIndicatorRect = modal.area(modal.width / 2 - 100, navY, 200, 70);
+		this.scoreDetailsOverlayRect = modal;
+		this.scoreDetailsTableRect = modal.row(102, 434, 32);
+		this.scoreDetailsCloseButtonRect = this.rulesCloseButtonRect;
+		this.turnOverlayRect = this.boardRect.area(224, 16, 272, 48);
+		this.scoreFontSize = compact ? 50 : 48;
 		this.turnFontSize = compact ? 30 : 28;
 		this.bodyFontSize = compact ? 25 : 23;
 		this.statusFontSize = compact ? 23 : 21;
 		this.buttonFontSize = compact ? 25 : 23;
-		this.rulesTitleFontSize = compact ? 32 : 30;
-		this.rulesHeadingFontSize = compact ? 23 : 22;
-		this.rulesBodyFontSize = compact ? 21 : 20;
-		this.rulesDetailFontSize = compact ? 18 : 17;
+		this.rulesTitleFontSize = compact ? 38 : 36;
+		this.rulesHeadingFontSize = compact ? 25 : 24;
+		this.rulesBodyFontSize = compact ? 24 : 22;
+		this.rulesDetailFontSize = compact ? 22 : 20;
 		this.stoneTouchTargetSize = compact ? 128 : 112;
-		this.launchGuideStartOffset = compact ? 30 : 22;
+		this.stoneSpriteSize = compact ? 48 : 42;
+		this.sunSpriteSize = compact ? 60 : 56;
+		this.ringFontSize = compact ? 20 : 18;
+		this.launchGuideStartOffset = compact ? 34 : 29;
 		this.launchGuideMinimumLength = compact ? 72 : 52;
 		this.launchGuideMaximumLength = compact ? 220 : 180;
 		this.launchGuideWidth = compact ? 7 : 5;
@@ -341,14 +357,13 @@ export class ResponsiveLayout {
 	}
 }
 
-/** headlessでは論理解像度、browserではCSS viewportを読み、現在のレイアウトを返します。 */
-export function calculateCurrentLayout(logicalWidth: number, logicalHeight: number): ResponsiveLayout {
+/** 回転監視では、論理解像度と実viewportが同じ間は前回のレイアウトを再利用します。 */
+export function calculateCurrentLayout(logicalWidth: number, logicalHeight: number, previous?: ResponsiveLayout): ResponsiveLayout {
 	const browserAvailable: boolean = typeof window !== "undefined"
 		&& window.innerWidth > 0 && window.innerHeight > 0;
-	return ResponsiveLayout.calculate(
-		logicalWidth,
-		logicalHeight,
-		browserAvailable ? window.innerWidth : logicalWidth,
-		browserAvailable ? window.innerHeight : logicalHeight
-	);
+	const width: number = browserAvailable ? window.innerWidth : logicalWidth;
+	const height: number = browserAvailable ? window.innerHeight : logicalHeight;
+	if (previous && previous.logicalWidth === logicalWidth && previous.logicalHeight === logicalHeight
+		&& previous.deviceViewport.width === width && previous.deviceViewport.height === height) return previous;
+	return ResponsiveLayout.calculate(logicalWidth, logicalHeight, width, height);
 }

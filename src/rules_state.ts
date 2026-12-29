@@ -112,3 +112,24 @@ export class RulesInteractionGate {
 		return true;
 	}
 }
+
+/** Score Detailsの開閉だけを保持し、既存modalと同じpause方針へ接続します。 */
+export class ScoreDetailsOverlayState implements RulesVisibility {
+	/** modal表示中ならtrueです。 */
+	private visible: boolean = false;
+
+	/** 背面のPhysics・CPU・Turnを停止すべき表示状態を返します。 */
+	get isVisible(): boolean {
+		return this.visible;
+	}
+
+	/** 読み取り専用modalを表示状態にします。 */
+	show(): void {
+		this.visible = true;
+	}
+
+	/** modalを閉じ、背面ゲームを同じ状態から再開可能にします。 */
+	close(): void {
+		this.visible = false;
+	}
+}

@@ -52,12 +52,12 @@ export function createScoringRingDefinitions(): ScoringRingDefinition[] {
 	const two: number = GameBalance.TwoPointOrbitErrorMetres;
 	const one: number = GameBalance.OnePointOrbitErrorMetres;
 	return [
-		new ScoringRingDefinition(target - one, ScoringRingKind.OnePointBoundary, "", "#607080", 2, 3),
-		new ScoringRingDefinition(target - two, ScoringRingKind.TwoPointBoundary, "", "#7a93a8", 3, 2),
-		new ScoringRingDefinition(target - three, ScoringRingKind.ThreePointBoundary, "", "#ffd166", 4, 1),
-		new ScoringRingDefinition(target, ScoringRingKind.Target, "TARGET", "#8be9fd", 5, 1),
-		new ScoringRingDefinition(target + three, ScoringRingKind.ThreePointBoundary, "3 PT", "#ffd166", 4, 1),
-		new ScoringRingDefinition(target + two, ScoringRingKind.TwoPointBoundary, "2 PT", "#7a93a8", 3, 2),
-		new ScoringRingDefinition(target + one, ScoringRingKind.OnePointBoundary, "1 PT", "#607080", 2, 3)
+		new ScoringRingDefinition(target - one, ScoringRingKind.OnePointBoundary, "", "#96a4ce", 2, 3),
+		new ScoringRingDefinition(target - two, ScoringRingKind.TwoPointBoundary, "", "#c2cfff", 3, 2),
+		new ScoringRingDefinition(target - three, ScoringRingKind.ThreePointBoundary, "", "#ffcf59", 4, 1),
+		new ScoringRingDefinition(target, ScoringRingKind.Target, "TARGET", "#64f5fc", 5, 1),
+		new ScoringRingDefinition(target + three, ScoringRingKind.ThreePointBoundary, "3 PT", "#ffcf59", 4, 1),
+		new ScoringRingDefinition(target + two, ScoringRingKind.TwoPointBoundary, "2 PT", "#c2cfff", 3, 2),
+		new ScoringRingDefinition(target + one, ScoringRingKind.OnePointBoundary, "1 PT", "#96a4ce", 2, 3)
 	];
 }
