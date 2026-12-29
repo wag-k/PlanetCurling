@@ -40,9 +40,12 @@ export class GameBalance {
 		return GameBalance.StoneMassKg * 0.35;
 	}
 
+	/** 表示・物理モデル・接触半径で共通の、標準惑星に対する小惑星の寸法比です。 */
+	static readonly AsteroidSizeRatio: number = 0.7;
+
 	/** 中立の小惑星の接触半径（m）です。 */
 	static get AsteroidCollisionRadiusMetres(): number {
-		return GameBalance.StoneCollisionRadiusMetres * 0.7;
+		return GameBalance.StoneCollisionRadiusMetres * GameBalance.AsteroidSizeRatio;
 	}
 
 	/** 軌道形成の主因として扱う中央天体の暫定質量（kg）です。 */

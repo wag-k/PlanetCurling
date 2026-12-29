@@ -1,4 +1,5 @@
 import {CollisionEvent, CollisionEventKind} from "./collision";
+import {GameBalance} from "./game_balance";
 import {CollisionCueFilter, CollisionPresentationEvent, TrajectoryVisibility} from "./game_presentation";
 import {CurlingStone, Player} from "./match_controller";
 import {PlanetType, planetTypes} from "./match_setup";
@@ -47,8 +48,10 @@ export class LaunchGuideView extends g.E {
 			+ metersToPixels(stone.body.pos.x, this.worldSpanMeters, viewport);
 		const stoneY: number = this.layout.boardRect.y
 			+ metersToPixels(stone.body.pos.y, this.worldSpanMeters, viewport);
-		const startX: number = stoneX + unitX * this.layout.launchGuideStartOffset;
-		const startY: number = stoneY + unitY * this.layout.launchGuideStartOffset;
+		// 大きな惑星でも矢印の根元が顔に重ならないよう、基準半径との比で余白を拡縮します。
+		const offset: number = this.layout.launchGuideStartOffset * (stone.body.radius / GameBalance.StoneRadiusMetres);
+		const startX: number = stoneX + unitX * offset;
+		const startY: number = stoneY + unitY * offset;
 		// 一般的な数百m/sの投球でも差が読める表示倍率です。実際の発射速度は変更しません。
 		const length: number = Math.min(this.layout.launchGuideMaximumLength,
 			this.layout.launchGuideMinimumLength + magnitude / 8);
@@ -399,8 +402,10 @@ export class PlanetView {
 	 * @param model 表示対象の物理モデル
 	 * @param owner 投球の所有者です。中央天体には指定しません。
 	 */
-	constructor(scene: g.Scene, parent: g.E, model: Planet, worldSpanMeters: number, layout: ResponsiveLayout,
-													owner?: Player, type: PlanetType = planetTypes[0]) {
+	constructor(
+		scene: g.Scene, parent: g.E, model: Planet, worldSpanMeters: number,
+		layout: ResponsiveLayout, owner?: Player, type: PlanetType = planetTypes[0]
+	) {
 		this.model = model;
 		this.worldSpanMeters = worldSpanMeters;
 		this.layout = layout;
@@ -554,7 +559,7 @@ export class PlanetRenderer {
 
 	/** End開始時に、投球の後ろに小惑星を配置します。 */
 	addAsteroid(model: Planet, index: number): void {
-		const size: number = Math.round(this.layout.stoneSpriteSize * 0.7);
+		const size: number = Math.round(this.layout.stoneSpriteSize * GameBalance.AsteroidSizeRatio);
 		this.rocks.push([model, asteroid(this.planetLayer, size, index)]);
 	}
 

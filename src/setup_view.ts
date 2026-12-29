@@ -69,9 +69,8 @@ class StageButton extends Panel {
 		});
 		const text = new LayoutRect(100, 18, rect.width - 114, 84);
 		this.title = label(this, font, text.row(0, 42), stage.name, size, palette.white, "left");
-		const mass: string = "Sun " + stage.sunMass.toFixed(1) + "x";
-		const count: string = stage.belt.length ? "  /  " + stage.belt.length + " rocks" : "";
-		label(this, font, text.row(42, 36), mass + count, size - 1, palette.muted, "left");
+		const mass: string = "Sun mass " + stage.sunMass.toFixed(1) + "x";
+		label(this, font, text.row(42, 36), mass, size - 1, palette.muted, "left");
 	}
 
 	/** 更新のあったカードだけ再描画します。 */
@@ -123,7 +122,7 @@ export class SetupView {
 		const header = areas.header;
 		label(root, font, header.area(0, 0, 400, header.height), "PLANETS & STAGE", layout.rulesTitleFontSize, palette.white, "left");
 		label(root, font, header.area(416, 0, header.width - 416, header.height),
-			"Pick a planet for each team. In VS CPU, Blue is the CPU.", layout.bodyFontSize, palette.muted, "right");
+			"Pick a planet for each team. Blue also sets the CPU's planet.", layout.bodyFontSize, palette.muted, "right");
 
 		const legend = areas.legend;
 		label(root, font, legend.row(24, 34), "RELATIVE TO", layout.statusFontSize, palette.muted, "left");
@@ -214,7 +213,7 @@ export class SetupView {
 		setLabel(this.summary[0], "RED  /  " + setup.red.name);
 		setLabel(this.summary[1], "BLUE  /  " + setup.blue.name);
 		const stage: Stage = setup.stage;
-		const hint: string = stage.belt.length ? "Orbiting rocks deflect shots and never score."
+		const hint: string = stage.belt.length ? stage.belt.length + " orbiting rocks deflect shots and never score."
 			: stage.sunMass < 1 ? "A lighter Sun bends your shots less. Try a shorter pull."
 				: stage.sunMass > 1 ? "A heavier Sun bends your shots more. Try a longer pull."
 					: "Standard Sun mass and no obstacles.";

@@ -76,7 +76,7 @@ export function createAsteroids(stage: Stage, sun: Planet): Planet[] {
 		const x: number = Math.cos(angle);
 		const y: number = Math.sin(angle);
 		const speed: number = Math.sqrt(PhysicalConstant.ConstantOfGravitation * sun.mass / distance);
-		return new Planet(GameBalance.StoneRadiusMetres * 0.7, GameBalance.AsteroidMassKg,
+		return new Planet(GameBalance.StoneRadiusMetres * GameBalance.AsteroidSizeRatio, GameBalance.AsteroidMassKg,
 			new Pos(sun.pos.x + distance * x, sun.pos.y + distance * y),
 			new Velocity(-speed * y, speed * x), undefined, GameBalance.AsteroidCollisionRadiusMetres);
 	});
