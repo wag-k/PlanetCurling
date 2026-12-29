@@ -17,7 +17,9 @@ var simulation_runner_1 = require("./simulation_runner");
 var universe_1 = require("./universe");
 /** PlanetCurlingのScene構築とController / Renderer / HUDの接続だけを担当します。 */
 function main(_param) {
-    var scene = new g.Scene({ game: g.game, assetIds: ["titleSpace", "titleLogo", "orbs", "nebula", "se"] });
+    var scene = new g.Scene({
+        game: g.game, assetIds: ["titleSpace", "titleLogo", "orbs", "planets", "asteroids", "nebula", "se"]
+    });
     var font = new g.DynamicFont({ game: g.game, fontFamily: ["Arial", "sans-serif"], size: 40 });
     var bold = new g.DynamicFont({ game: g.game, fontFamily: ["Arial", "sans-serif"], fontWeight: "bold", size: 48 });
     scene.onLoad.add(function () {
@@ -65,7 +67,7 @@ function main(_param) {
                 var view = renderer.findView(stone.body);
                 if (!view) {
                     renderer.addStoneTrajectory(stone);
-                    view = renderer.addPlanet(stone.body, stone.owner);
+                    view = renderer.addPlanet(stone.body, stone.owner, matchController.planetFor(stone.owner));
                     bindStoneInput(stone, view);
                 }
                 view.setVisible(!stone.isAbsorbed);
@@ -81,13 +83,14 @@ function main(_param) {
         function rebuildPlanetViews() {
             renderer.clear();
             renderer.setTargetOrbit(matchController.centralBody);
+            matchController.asteroids.forEach(function (body, index) { return renderer.addAsteroid(body, index); });
             renderer.addPlanet(matchController.centralBody);
             synchronizeStoneViews();
             renderer.update();
         }
         var modeSelection = new game_mode_view_1.GameModeSelectionView(scene, bold, layout, sessionConfig, function () {
             cpuTurnController.reset();
-            universe.newGame();
+            universe.newGame(sessionConfig.setup);
             rebuildPlanetViews();
         });
         var rulesOverlay = new rules_overlay_view_1.RulesOverlayView(scene, font, bold, layout, rulesState);
@@ -125,9 +128,9 @@ function main(_param) {
             rulesGate.runHumanInput(function () { return scoreDetailsOverlay.show(); });
         });
         hud.rulesButton.onPointDown.add(function () {
-            rulesGate.runHumanInput(function () { return rulesOverlay.show(); });
+            rulesGate.runHumanInput(function () { return rulesOverlay.show(matchController.setup); });
         });
-        modeSelection.howToPlayButton.onPointDown.add(function () { return rulesOverlay.show(); });
+        modeSelection.howToPlayButton.onPointDown.add(function () { return rulesOverlay.show(sessionConfig.setup); });
         rebuildPlanetViews();
         hud.update();
         scene.onUpdate.add(function () {

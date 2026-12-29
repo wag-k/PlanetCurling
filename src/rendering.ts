@@ -1,7 +1,8 @@
-import {CollisionEvent} from "./collision";
+import {CollisionEvent, CollisionEventKind} from "./collision";
 import {CollisionPresentationEvent, TrajectoryVisibility} from "./game_presentation";
 import {CurlingStone, Player} from "./match_controller";
-import {orb, OrbHalo, OrbLaunch} from "./orb_view";
+import {PlanetType, planetTypes} from "./match_setup";
+import {asteroid, orb, OrbHalo, OrbLaunch} from "./orb_view";
 import {Planet} from "./planet";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
 import {createScoringRingDefinitions, ScoringRingDefinition, ScoringRingKind} from "./scoring_ring";
@@ -398,14 +399,15 @@ export class PlanetView {
 	 * @param model 表示対象の物理モデル
 	 * @param owner 投球の所有者です。中央天体には指定しません。
 	 */
-	constructor(scene: g.Scene, parent: g.E, model: Planet, worldSpanMeters: number, layout: ResponsiveLayout, owner?: Player) {
+	constructor(scene: g.Scene, parent: g.E, model: Planet, worldSpanMeters: number, layout: ResponsiveLayout,
+													owner?: Player, type: PlanetType = planetTypes[0]) {
 		this.model = model;
 		this.worldSpanMeters = worldSpanMeters;
 		this.layout = layout;
 		this.viewportShortSidePixels = layout.boardRect.width;
-		const size: number = owner ? layout.stoneSpriteSize : layout.sunSpriteSize;
+		const size: number = owner ? Math.round(layout.stoneSpriteSize * type.radius) : layout.sunSpriteSize;
 		this.halo = new OrbHalo(parent, size, owner);
-		this.entity = orb(parent, size, owner);
+		this.entity = orb(parent, size, owner, 0, 0, type);
 		if (owner !== undefined) {
 			this.inputEntity = new g.FilledRect({
 				scene: scene,
@@ -497,6 +499,9 @@ export class PlanetRenderer {
 	/** 登録済みの天体Viewです。 */
 	private readonly views: PlanetView[] = [];
 
+	/** 中立の岩は接触しても投球や入力の対象にならないため、画像だけを同期します。 */
+	private readonly rocks: Array<[Planet, g.Sprite]> = [];
+
 	/** 1投あたり1 Entityで予測・実軌跡を描くViewです。 */
 	private readonly trajectoryViews: StoneTrajectoryView[] = [];
 
@@ -539,10 +544,16 @@ export class PlanetRenderer {
 	}
 
 	/** 物理モデルに対応するViewを生成して返します。 */
-	addPlanet(model: Planet, owner?: Player): PlanetView {
-		const view = new PlanetView(this.scene, this.planetLayer, model, this.worldSpanMeters, this.layout, owner);
+	addPlanet(model: Planet, owner?: Player, type?: PlanetType): PlanetView {
+		const view = new PlanetView(this.scene, this.planetLayer, model, this.worldSpanMeters, this.layout, owner, type);
 		this.views.push(view);
 		return view;
+	}
+
+	/** End開始時に、投球の後ろに小惑星を配置します。 */
+	addAsteroid(model: Planet, index: number): void {
+		const size: number = Math.round(this.layout.stoneSpriteSize * 0.7);
+		this.rocks.push([model, asteroid(this.planetLayer, size, index)]);
 	}
 
 	/** 指定投球の予測線と実軌跡をまとめて描画するViewを追加します。 */
@@ -592,6 +603,11 @@ export class PlanetRenderer {
 	/** 発生した衝突通知ごとに短時間のフラッシュを追加します。 */
 	addCollisionEffects(events: CollisionEvent[]): void {
 		events.forEach((event: CollisionEvent): void => {
+			if (event.kind === CollisionEventKind.StoneCentralBody) {
+				this.rocks.forEach(([model, sprite]): void => {
+					if (model === event.firstBody) sprite.hide();
+				});
+			}
 			this.collisionEffects.push(new CollisionEffectView(
 				this.scene,
 				this.collisionEffectLayer,
@@ -607,6 +623,8 @@ export class PlanetRenderer {
 
 	/** New Game時に全Viewを破棄し、動的な盤面再構築を可能にします。 */
 	clear(): void {
+		this.rocks.forEach(([, sprite]): void => sprite.destroy());
+		this.rocks.length = 0;
 		this.views.forEach((view: PlanetView): void => view.destroy());
 		this.views.splice(0, this.views.length);
 		this.trajectoryViews.forEach((view: StoneTrajectoryView): void => view.destroy());
@@ -619,6 +637,12 @@ export class PlanetRenderer {
 	update(boardChanged: boolean = true): void {
 		if (boardChanged) {
 			if (this.targetOrbitView !== undefined) this.targetOrbitView.update();
+			const board: LayoutRect = this.layout.boardRect;
+			this.rocks.forEach(([rock, sprite]): void => {
+				sprite.x = board.x + metersToPixels(rock.pos.x, this.worldSpanMeters, board.width);
+				sprite.y = board.y + metersToPixels(rock.pos.y, this.worldSpanMeters, board.width);
+				sprite.modified();
+			});
 			this.views.forEach((view: PlanetView): void => view.update());
 			this.trajectoryViews.forEach((view: StoneTrajectoryView): void => view.modified());
 		}

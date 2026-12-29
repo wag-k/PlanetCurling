@@ -39,6 +39,18 @@
 			"height": 256,
 			"path": "image/orbs.png"
 		},
+		"planets": {
+			"type": "image",
+			"width": 384,
+			"height": 256,
+			"path": "image/planets.png"
+		},
+		"asteroids": {
+			"type": "image",
+			"width": 240,
+			"height": 80,
+			"path": "image/asteroids.png"
+		},
 		"nebula": {
 			"type": "image",
 			"width": 720,

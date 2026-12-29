@@ -99,6 +99,8 @@ export class ResponsiveLayout {
 	readonly margin: number;
 	/** 盤面の左上に置くゲーム名です。 */
 	readonly boardLogoRect: LayoutRect;
+	/** ターン通知と重ならない盤面右上のステージ名です。 */
+	readonly stageNameRect: LayoutRect;
 	/** 盤面の下端に置く軌跡とリングの凡例です。 */
 	readonly legendRect: LayoutRect;
 	/** End番号と対戦モードの行です。 */
@@ -232,6 +234,7 @@ export class ResponsiveLayout {
 		const contentX: number = this.hudRect.x + this.margin;
 		const contentWidth: number = this.hudRect.width - this.margin * 2;
 		this.boardLogoRect = this.boardRect.area(18, 10, 202, 83);
+		this.stageNameRect = this.boardRect.area(boardSize - 216, 16, 198, 48);
 		this.legendRect = this.boardRect.row(boardSize - 94, 78, this.margin);
 		this.matchHeaderRect = new LayoutRect(contentX, 16, contentWidth, 44);
 		this.scoreRect = new LayoutRect(contentX, 74, contentWidth, 154);

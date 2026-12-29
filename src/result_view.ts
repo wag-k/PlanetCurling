@@ -1,7 +1,7 @@
 import {formatMatchResultForMode} from "./game_presentation";
 import {GameMode} from "./game_session";
 import {MatchController, MatchState, Player} from "./match_controller";
-import {orb} from "./orb_view";
+import {orb, setOrbType} from "./orb_view";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
 import {ActionButton, label, palette, Panel, setLabel} from "./ui";
 
@@ -21,6 +21,8 @@ export class ResultView {
 	private readonly starter: g.Label;
 	/** End 1、End 2、Match totalの各チームの列です。 */
 	private readonly rows: g.Label[][] = [];
+	/** 得点表の見出しに使うRed・Blueの惑星です。 */
+	private readonly icons: g.Sprite[] = [];
 
 	/** 盤面中央を覆い、右側の得点内訳・ルールはいつでも開けるようにします。 */
 	constructor(parent: g.E, bold: g.Font, layout: ResponsiveLayout) {
@@ -37,7 +39,7 @@ export class ResultView {
 		const firstColumn: number = table.width - teamWidth * 2;
 		[Player.Red, Player.Blue].forEach((player: Player, index: number): void => {
 			const x: number = firstColumn + index * teamWidth;
-			orb(root, 38, player, table.x + x + 26, table.y + 24);
+			this.icons.push(orb(root, 38, player, table.x + x + 26, table.y + 24));
 			label(root, bold, table.area(x + 38, 0, teamWidth - 44, 46), player.toUpperCase(),
 				layout.bodyFontSize, player === Player.Red ? palette.red : palette.blue);
 		});
@@ -67,6 +69,8 @@ export class ResultView {
 			return;
 		}
 		if (this.root.visible()) return;
+		setOrbType(this.icons[0], Player.Red, match.setup.red);
+		setOrbType(this.icons[1], Player.Blue, match.setup.blue);
 		const ends = match.endResults;
 		for (let i: number = 0; i < match.endsPerMatch; ++i) {
 			setLabel(this.rows[i][0], ends[i] ? String(ends[i].redScore) : "-");

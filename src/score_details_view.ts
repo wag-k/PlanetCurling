@@ -1,5 +1,5 @@
 import {MatchController, Player} from "./match_controller";
-import {orb} from "./orb_view";
+import {orb, setOrbType} from "./orb_view";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
 import {RulesVisibility, ScoreDetailsOverlayState} from "./rules_state";
 import {formatScoreDistanceAu, ScoreDetailKind, ScoreDetailRow, ScoreDetailsModel} from "./score_details";
@@ -15,6 +15,8 @@ export class ScoreDetailsOverlayView implements RulesVisibility {
 	private readonly frame: ModalFrame;
 	/** 赤・青の各行で再利用するラベルです。 */
 	private readonly rows: g.Label[][] = [];
+	/** 各投球の持ち主と同じ並びの惑星です。 */
+	private readonly icons: g.Sprite[] = [];
 
 	/** 列の幅は見出しと数値で共通にし、チームごとの背景色だけを変えます。 */
 	constructor(scene: g.Scene, font: g.Font, bold: g.Font, layout: ResponsiveLayout, controller: MatchController) {
@@ -41,7 +43,7 @@ export class ScoreDetailsOverlayView implements RulesVisibility {
 			new g.FilledRect({scene, parent: root, x: row.x, y: row.y, width: row.width, height: row.height,
 				cssColor: red ? "#29182f" : "#10254a"});
 			new g.FilledRect({scene, parent: root, x: row.x, y: row.y, width: 5, height: row.height, cssColor: color});
-			orb(root, 38, red ? Player.Red : Player.Blue, row.x + 36, row.y + row.height / 2);
+			this.icons.push(orb(root, 38, red ? Player.Red : Player.Blue, row.x + 36, row.y + row.height / 2));
 			this.rows.push(headings.map((_, col: number): g.Label => {
 				const key: boolean = col === 0 || col === headings.length - 1;
 				return label(root, key ? bold : font, cell(i + 1, col), "", key ? layout.turnFontSize : layout.bodyFontSize,
@@ -66,6 +68,8 @@ export class ScoreDetailsOverlayView implements RulesVisibility {
 		const model: ScoreDetailsModel = ScoreDetailsModel.fromMatchController(this.controller);
 		setLabel(this.frame.title, "SCORE DETAILS   /   END " + model.endNumber);
 		model.rows.forEach((row: ScoreDetailRow, i: number): void => {
+			const owner: Player = i < this.controller.shotsPerPlayerPerEnd ? Player.Red : Player.Blue;
+			setOrbType(this.icons[i], owner, this.controller.planetFor(owner));
 			this.formatRow(row).forEach((text: string, col: number): void => setLabel(this.rows[i][col], text));
 		});
 		this.state.show();

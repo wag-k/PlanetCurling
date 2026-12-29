@@ -1,4 +1,5 @@
 import {Player} from "./match_controller";
+import {MatchSetup, PlanetType} from "./match_setup";
 import {orb} from "./orb_view";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
 import {RuleLine, RuleLineStyle, RulePage, RuleSection} from "./rules_content";
@@ -9,10 +10,10 @@ import {ActionButton, label, line, ModalFrame, palette, Panel, predictionEnd, se
 /** 引っ張る方向と発射方向を示す模式図です。実機の予測や物理演算を呼びません。 */
 class LaunchDiagram extends g.CacheableE {
 	/** 同じ盤面用アセットをサンプルの投球にも使います。 */
-	constructor(parent: g.E, rect: LayoutRect, bold: g.Font, size: number) {
+	constructor(parent: g.E, rect: LayoutRect, bold: g.Font, size: number, type: PlanetType) {
 		super({scene: parent.scene, parent, x: rect.x, y: rect.y, width: rect.width, height: rect.height});
 		const half: number = rect.width / 2;
-		orb(this, 72, Player.Red, half, rect.height / 2);
+		orb(this, 72, Player.Red, half, rect.height / 2, type);
 		const captions = new LayoutRect(0, rect.height / 2 + 24, half - 64, 40);
 		label(this, bold, captions, "PULL", size, palette.muted);
 		label(this, bold, captions.area(half + 64, 0, captions.width, captions.height), "LAUNCH", size, palette.gold);
@@ -51,6 +52,8 @@ export class RulesOverlayView {
 	private readonly page: g.Label;
 	/** 開いたページだけ生成し、以後の再表示では再利用します。 */
 	private readonly pages: g.E[] = [];
+	/** 図解を作成したときの選択内容です。 */
+	private setup: MatchSetup = new MatchSetup();
 	/** 全画面共通の本文書体です。 */
 	private readonly font: g.Font;
 	/** 図解と見出し用の書体です。 */
@@ -85,7 +88,12 @@ export class RulesOverlayView {
 	}
 
 	/** どちらの入口からも先頭のページを表示します。 */
-	show(): void {
+	show(setup: MatchSetup): void {
+		if (this.setup.red !== setup.red || this.setup.blue !== setup.blue) {
+			this.pages.forEach((page): void => page.destroy());
+			this.pages.length = 0;
+			this.setup = setup;
+		}
 		this.state.show();
 		this.renderPage();
 		this.frame.root.show();
@@ -128,12 +136,12 @@ export class RulesOverlayView {
 			this.sections(root, inside, page.sections.slice(3));
 		} else if (index === 2) {
 			this.sections(root, left, page.sections.slice(0, 2));
-			new LaunchDiagram(root, inside.row(0, 182), this.bold, this.layout.rulesBodyFontSize);
+			new LaunchDiagram(root, inside.row(0, 182), this.bold, this.layout.rulesBodyFontSize, this.setup.red);
 			this.sections(root, inside.row(196, inside.height - 196), page.sections.slice(2));
 		} else {
 			this.sections(root, left, page.sections.slice(0, 3));
-			orb(root, 90, Player.Red, inside.x + 88, inside.y + 96);
-			orb(root, 90, Player.Blue, inside.right - 88, inside.y + 96);
+			orb(root, 90, Player.Red, inside.x + 88, inside.y + 96, this.setup.red);
+			orb(root, 90, Player.Blue, inside.right - 88, inside.y + 96, this.setup.blue);
 			label(root, this.bold, inside.row(62, 64), "VS", this.layout.rulesTitleFontSize, palette.gold);
 			this.sections(root, inside.row(200, inside.height - 200), page.sections.slice(3));
 		}
@@ -151,7 +159,8 @@ export class RulesOverlayView {
 			for (let i: number = 0; i < count; ++i) {
 				const red: boolean = (i % 2 === 0) === (first === Player.Red);
 				const x: number = Math.round(column * i);
-				orb(root, 58, red ? Player.Red : Player.Blue, row.x + x + column / 2, row.y + 85);
+				orb(root, 58, red ? Player.Red : Player.Blue, row.x + x + column / 2, row.y + 85,
+					red ? this.setup.red : this.setup.blue);
 				const name: string = (red ? "R" : "B") + (Math.floor(i / 2) + 1);
 				label(root, this.bold, row.area(x, 118, column, 34), name, this.layout.rulesBodyFontSize, red ? palette.red : palette.blue);
 			}
