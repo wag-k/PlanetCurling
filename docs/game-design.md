@@ -6,7 +6,7 @@ Phase G4では、G1～G3のターン、強い多体重力、得点・勝敗、�
 
 ## 決定済みルール
 
-| 項目 | G4仕様 |
+| 項目 | 現在の仕様 |
 |---|---|
 | Players | Local 2P: Red / Blue Human、Vs CPU: Red Human / Blue CPU |
 | Ends per match | 2 |
@@ -17,7 +17,7 @@ Phase G4では、G1～G3のターン、強い多体重力、得点・勝敗、�
 | Physics step | 6時間固定 |
 | Launch velocity | 既存基準速度の1.5倍 |
 | Target orbit | 現在の中心天体から半径2 AU |
-| Score | 1投0～3点、1人最大9点 |
+| Score | 1投0～3点、1人につき各End最大9点、試合最大18点 |
 | Aiming | 物理時間を停止 |
 | Central body | 固定せず通常の動的な物理天体 |
 | Prediction | 現在盤面をcloneし、本番と同じ物理で10年 |
@@ -124,7 +124,7 @@ TrajectoryPoint[]
 
 投球直後は同じ盤面、速度、積分器、dt、期間なので予測と実際は一致します。一方、過去投球の予測時には後続惑星が存在しなかったため、試合が進むと実軌跡が保存済み予測から外れる場合があります。これは正常であり、PlanetCurlingの多体重力によるゲーム性です。
 
-描画は1点につき1 Entityを作らず、1投につき1つの`StoneTrajectoryView`が全点を直接描きます。予測は所有者色の点線、実軌跡は所有者色の実線です。表示対象は現在エンドの最大6投分です。
+描画は1投につき1つの`StoneTrajectoryView`が担当します。予測は画面上で近すぎる点を省いた点線、実軌跡は同じ画素に重なる点を省いた実線です。照準中の菱形は最後に記録した予測点（吸収時は接触点）を示します。リリース後はその投球の予測を薄く残し、実軌跡と比較できます。表示対象は現在エンドの最大6投分で、元の記録やサンプリングは変更しません。
 
 ## ターゲット軌道と得点
 
@@ -173,9 +173,11 @@ Final orbit score threshold input
 
 ## 描画
 
-ターゲット軌道と得点帯の内外境界は、Akashic Engineの`FilledRect`を円周上へ配置した点線リングで描きます。7本の半径は`createScoringRingDefinitions()`が`GameBalance`のTarget、3点、2点、1点しきい値から生成し、View側に物理定数を複製しません。
+タイトルと盤面で使う[画像素材](visual-assets.md)は`game.json`に登録します。タイトルの操作、成績表、ルールと得点詳細は`ui.ts`の配色・ボタン・枠を共有します。惑星と太陽は`orb_view.ts`で同じ画像から切り出し、中心を物理座標の投影先に揃えます。光彩と、操作できる惑星の四方向のマークには入力判定を持たせません。
 
-Target、3 PT、2 PT、1 PTは、dot size、segment間隔、色、盤面ラベルで段階的に区別します。色覚だけに依存せず、Targetが最も太く、3点境界、2点境界、1点境界の順に弱く表示されます。半透明bandや不透明な塗りつぶしは使用せず、Stone、Prediction、Actual Trail、Collision effectの視認性を維持します。リング群の親Entityを中心天体の最新位置へ毎フレーム同期するため、中心天体が移動しても追従します。
+7本の半径は`createScoringRingDefinitions()`が`GameBalance`のTargetと3点・2点・1点のしきい値から生成します。`OrbitGuide`は水色の連続した目標線、太さと間隔の違う境界の破線、引出線を1枚にキャッシュします。背景から順に、リング、軌跡、ラベル、惑星、衝突演出を重ね、軌跡が注釈を隠さないようにします。リングとラベルは同じ太陽の中心に追従します。
+
+静止中は全軌跡の再描画要求を繰り返しません。人間のドラッグ、CPUのプレビュー、物理進行に応じて表示を更新し、直前の衝突演出は物理時間が止まってからも終了まで描画します。モーダルで一時停止した場合は演出も停止します。
 
 ## New Game
 
@@ -183,7 +185,7 @@ Target、3 PT、2 PT、1 PTは、dot size、segment間隔、色、盤面ラベ�
 
 ## Phase G5 UI・演出
 
-Akashic非依存の`MatchController`がsimulation progressとStone score statusを提供し、`GameHudView`は物理・採点を行わず表示へ変換します。HUDはMatch Total、現在End得点、End番号、turn、player shot / End throw、10年progress、各Stoneの得点・未投球・吸収状態を示します。値が変わったLabelだけをinvalidateします。
+`GameHudView`は`MatchController`から各チームの現在得点（This end）と確定済みエンドの合計（Match total）を受け取ります。各投の内訳は得点詳細と同じ`ScoreDetailsModel`を使い、物理進行中と手番・状態の変化時に同期します。HUDにはエンド番号、手番（TURN）と投球中（SHOT）の区別、個人投数とエンド通算投数、照準中の初速度（m/s）、CPU探索や10年シミュレーションの進捗も示します。
 
 Aiming中のLaunch GuideはactiveStoneの実velocity方向（ドラッグと逆の実発射方向）を示し、長さだけを表示上clampします。物理velocityはclampしません。legacy gravity / velocity vectorは通常表示から除外しました。Prediction / Trails toggleは描画フラグだけを変更します。
 
@@ -193,13 +195,13 @@ Actual collisionだけがpresentation eventとなり、Stone–Stoneは`HIT!`、
 
 Akashic内部は従来どおり1280×720の固定論理解像度です。`ResponsiveLayout`は物理device viewportからDesktop Landscape、Compact Landscape、Portraitを判定しますが、変更するのはView・HUD・入力用矩形だけです。物理座標、得点、collision radius、launch換算、trajectory samplingは参照も変更もしません。
 
-論理画面の左720×720を正方形のGame Board、右560×720をHUDとして分離しました。HUDにはScore、Turn、Shot、Simulation Progress、Stone Status、Prediction / Trails toggle、Score Details、Rulesを短い文言で配置します。結果overlayはHUDではなく盤面中央へ収め、Rematchは260×80、通常buttonも高さ68～72以上のtouchable背景全体を入力対象にします。
+論理画面の左720×720が盤面、右560×720がHUDです。`ResultView`の成績表は盤面中央に収め、HUDの操作は遮りません。REMATCHとCHANGE MODEは各250×80、NEXT ENDは260×80、HUDのボタンは高さ68～72論理pxで、背景全体が入力対象です。
 
 Stone Spriteの見た目と入力を分離し、Aiming中のactiveStoneだけ112～128px角の透明touch targetを表示します。targetはStoneを追従し、盤面境界内へclampします。過去Stoneと吸収Stoneでは非表示のため操作できません。ドラッグの論理量からlaunch velocityへの換算式は従来どおりです。
 
-Compact modeではLaunch GuideをStoneから離して長く太く描き、endpoint markerを追加します。Prediction dot、Actual Trail、Target Orbit dotも論理描画寸法だけを大きくします。予測期間、sample間隔、target radius、score thresholdは変更しません。
+Compact modeでは発射矢印をStoneから離して長く太く描きます。矢印の先端、予測点、実軌跡、軌道ガイドの描画寸法も拡大します。予測期間、sample間隔、target radius、score thresholdは変更しません。
 
-Smartphone landscapeとtablet landscapeを正式サポートします。phone portraitでは`Please rotate your device` overlayが入力を受け止め、landscapeへ戻ると消えます。tablet portraitでは操作を残した小さな案内だけを表示します。
+スマートフォン縦持ちでは`Please rotate your device`が操作を遮り、ルールや得点詳細と同じゲートで試合とCPUを停止します。横に戻すと、開いていたモーダルがなければ同じ状態から再開します。タブレット縦持ちは操作を残した小さな案内だけを表示します。向きの監視では画面寸法が変わるまで前回のレイアウトを再利用します。
 
 GitHub Pages成果物は`akashic-cli-export-html --magnify`でbrowser viewportへfitさせます。`export/mobile-support.html`をexporterの`--inject`で毎回追加し、既存viewport metaへ`viewport-fit=cover`を設定します。CSSのsafe-area inset、`touch-action: none`、`overscroll-behavior: none`は再exportやGitHub Actionsでも同じ結果になります。FullscreenとPWA化は対象外です。
 
