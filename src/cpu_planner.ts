@@ -55,7 +55,7 @@ export class CpuPlanningSession implements ICpuPlanningSession {
 		this.difficulty = difficulty;
 		this.generator = generator;
 		this.simulator = simulator;
-		this.candidates = generator.generateGlobalCandidates(difficulty);
+		this.candidates = generator.generateGlobalCandidates(difficulty, context.planetType);
 	}
 
 	/** 評価済みcandidate数を返します。 */
@@ -117,7 +117,8 @@ export class CpuPlanningSession implements ICpuPlanningSession {
 		const refinement: CpuShotCandidate[] = this.generator.generateRefinementCandidates(
 			this.difficulty,
 			this.currentBestResult.candidate,
-			this.candidates
+			this.candidates,
+			this.context.planetType
 		);
 		this.candidates.push(...refinement);
 	}

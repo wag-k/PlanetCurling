@@ -1,7 +1,7 @@
 import {CollisionEvent} from "./collision";
 import {calculateAccelerations} from "./gravity";
-import {calculateLaunchVelocity} from "./input_velocity";
 import {MatchController, MatchState} from "./match_controller";
+import {MatchSetup, planetLaunchVelocity} from "./match_setup";
 import {Acceleration, Velocity} from "./motion";
 import {Planet} from "./planet";
 import {PlanetRenderer} from "./rendering";
@@ -79,7 +79,8 @@ export class Universe {
 
 	/** 画面上の累積ドラッグ量を初速度へ変換し、現在のactiveStoneだけへ設定します。 */
 	playerDrag(dragXPixels: number, dragYPixels: number): boolean {
-		const launchVelocity = calculateLaunchVelocity(
+		const launchVelocity = planetLaunchVelocity(
+			this.matchController.planetFor(this.matchController.currentPlayer),
 			dragXPixels,
 			dragYPixels,
 			this.worldWidthMeters,
@@ -99,8 +100,8 @@ export class Universe {
 	}
 
 	/** 試合・物理世界を初期化し、Redの1投目へ戻します。 */
-	newGame(): void {
-		this.matchController.newGame();
+	newGame(setup?: MatchSetup): void {
+		this.matchController.newGame(setup);
 		this.clearPredictionCache();
 		this.refreshAccelerations();
 	}

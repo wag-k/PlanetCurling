@@ -1,5 +1,6 @@
 import {CollisionEvent, CollisionEventKind, CollisionSystem} from "./collision";
 import {GameBalance} from "./game_balance";
+import {createAsteroids, MatchSetup, PlanetType} from "./match_setup";
 import {Acceleration, Pos, Velocity} from "./motion";
 import {OrbitScoreEvaluator} from "./orbit_score";
 import {Planet} from "./planet";
@@ -217,6 +218,12 @@ export class MatchController {
 	/** 固定物体化せずPhysicsWorldへ登録する中央天体です。 */
 	private currentCentralBody: Planet;
 
+	/** 試合開始時に確定し、エンド間に持ち越すのは天体でなくこの設定です。 */
+	private currentSetup: MatchSetup = new MatchSetup();
+
+	/** 投球・得点の対象ではない小惑星。吸収後も描画の対応順を保ちます。 */
+	private endAsteroids: Planet[] = [];
+
 	/** 現在Endの1始まり番号です。Match全体の進行と盤面寿命を区切ります。 */
 	private currentEndNumberValue: number = 1;
 
@@ -246,6 +253,21 @@ export class MatchController {
 		this.simulationRunner = simulationRunner;
 		this.scoreEvaluator = scoreEvaluator;
 		this.newGame();
+	}
+
+	/** この試合で使用している惑星とステージの選択です。 */
+	get setup(): MatchSetup {
+		return this.currentSetup;
+	}
+
+	/** このエンドで生成した中立天体を初期配置順で返します。 */
+	get asteroids(): readonly Planet[] {
+		return this.endAsteroids;
+	}
+
+	/** 選択した種類は同じチームの全投球で共通です。 */
+	planetFor(player: Player): PlanetType {
+		return player === Player.Red ? this.currentSetup.red : this.currentSetup.blue;
 	}
 
 	/** 現在の状態を返します。 */
@@ -497,7 +519,8 @@ export class MatchController {
 	}
 
 	/** 全End履歴と盤面を破棄し、End 1・Red先手の新しい試合を開始します。 */
-	newGame(): void {
+	newGame(setup: MatchSetup = this.currentSetup): void {
+		this.currentSetup = setup;
 		this.currentEndNumberValue = 1;
 		this.currentEndStartingPlayerValue = Player.Red;
 		this.completedEndResults.splice(0, this.completedEndResults.length);
@@ -518,9 +541,12 @@ export class MatchController {
 		this.pendingCollisionEvents.splice(0, this.pendingCollisionEvents.length);
 		this.currentCentralBody = this.createCentralBody();
 		this.simulationRunner.world.addBody(this.currentCentralBody);
+		this.endAsteroids = createAsteroids(this.currentSetup.stage, this.currentCentralBody);
+		this.endAsteroids.forEach((body: Planet): void => this.simulationRunner.world.addBody(body));
+		// 小惑星も同じTOI判定・吸収・反発に参加させ、採点用のstonesには入れません。
 		this.simulationRunner.setCollisionSystem(new CollisionSystem(
 			this.currentCentralBody,
-			[],
+			this.endAsteroids,
 			GameBalance.StoneCollisionRadiusMetres,
 			GameBalance.CentralBodyCollisionRadiusMetres,
 			GameBalance.StoneCollisionRestitution
@@ -605,7 +631,7 @@ export class MatchController {
 		const stone: CurlingStone = new CurlingStone(
 			owner,
 			this.getCompletedShots(owner) + 1,
-			this.createStoneBody()
+			this.createStoneBody(this.planetFor(owner))
 		);
 		this.stones.push(stone);
 		this.simulationRunner.world.addBody(stone.body);
@@ -618,13 +644,14 @@ export class MatchController {
 	}
 
 	/** ゲーム設定から速度0の投球惑星を生成します。 */
-	private createStoneBody(): Planet {
+	private createStoneBody(type: PlanetType): Planet {
 		return new Planet(
-			GameBalance.StoneRadiusMetres,
-			GameBalance.StoneMassKg,
+			GameBalance.StoneRadiusMetres * type.radius,
+			GameBalance.StoneMassKg * type.mass,
 			new Pos(GameBalance.ShotStartXMetres, GameBalance.ShotStartYMetres),
 			new Velocity(0, 0),
-			new Acceleration(0, 0)
+			new Acceleration(0, 0),
+			GameBalance.StoneCollisionRadiusMetres * type.radius
 		);
 	}
 
@@ -632,7 +659,7 @@ export class MatchController {
 	private createCentralBody(): Planet {
 		return new Planet(
 			GameBalance.CentralBodyRadiusMetres,
-			GameBalance.CentralBodyMassKg,
+			GameBalance.CentralBodyMassKg * this.currentSetup.stage.sunMass,
 			new Pos(GameBalance.CentralBodyStartXMetres, GameBalance.CentralBodyStartYMetres),
 			new Velocity(0, 0),
 			new Acceleration(0, 0)

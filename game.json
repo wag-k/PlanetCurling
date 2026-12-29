@@ -225,6 +225,11 @@
 			"type": "script",
 			"path": "script/result_view.js",
 			"global": true
+		},
+		"match_setup": {
+			"type": "script",
+			"path": "script/match_setup.js",
+			"global": true
 		}
 	},
 	"moduleMainScripts": {},

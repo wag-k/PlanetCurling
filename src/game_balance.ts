@@ -35,6 +35,16 @@ export class GameBalance {
 		return 6 * Math.pow(10, 24);
 	}
 
+	/** 小惑星は標準の投球の約1/3の質量（kg）で、ぶつけて動かせます。 */
+	static get AsteroidMassKg(): number {
+		return GameBalance.StoneMassKg * 0.35;
+	}
+
+	/** 中立の小惑星の接触半径（m）です。 */
+	static get AsteroidCollisionRadiusMetres(): number {
+		return GameBalance.StoneCollisionRadiusMetres * 0.7;
+	}
+
 	/** 軌道形成の主因として扱う中央天体の暫定質量（kg）です。 */
 	static get CentralBodyMassKg(): number {
 		return 6 * Math.pow(10, 26);
