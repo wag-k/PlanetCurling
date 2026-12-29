@@ -36,6 +36,9 @@ export class Universe {
 	/** 予測キャッシュが属するactiveStoneの物理天体参照です。 */
 	private lastPredictedBody: Planet | undefined;
 
+	/** 表示更新のしきい値未満の微調整が、予測に未反映かを示します。 */
+	private pendingPrediction: boolean = false;
+
 	/** アプリケーション層を生成し、初期盤面の加速度をView用に評価します。 */
 	constructor(
 		matchController: MatchController,
@@ -90,8 +93,12 @@ export class Universe {
 		return updated;
 	}
 
-	/** 現在のactiveStoneをリリースし、保存済み予測を残したまま10年の物理進行を開始します。 */
+	/** 小惑星の縁を狙う微調整も、投球確定時には本番と同じ初速で予測を保存します。 */
 	releaseActiveStone(): boolean {
+		const stone = this.matchController.activeStone;
+		if (this.pendingPrediction && stone && stone.body === this.lastPredictedBody) {
+			this.predict(stone.body, stone.body.velocity);
+		}
 		return this.matchController.releaseActiveStone();
 	}
 
@@ -131,12 +138,19 @@ export class Universe {
 		const dragMagnitude: number = Math.sqrt(dragXPixels * dragXPixels + dragYPixels * dragYPixels);
 		if (dragMagnitude < Setting.PredictionMinimumDragPixels) {
 			this.matchController.setActiveStonePredictedTrajectory([]);
-			this.rememberPredictedInput(activeBody, dragXPixels, dragYPixels);
+			this.clearPredictionCache();
 			return;
 		}
 		if (!this.shouldRecalculatePrediction(activeBody, dragXPixels, dragYPixels)) {
+			this.pendingPrediction = dragXPixels !== this.lastPredictedDragXPixels || dragYPixels !== this.lastPredictedDragYPixels;
 			return;
 		}
+		this.predict(activeBody, launchVelocity);
+		this.rememberPredictedInput(activeBody, dragXPixels, dragYPixels);
+	}
+
+	/** ライブの天体を変更せず、照準中の惑星にだけ予測結果を保存します。 */
+	private predict(activeBody: Planet, launchVelocity: Velocity): void {
 		const points: TrajectoryPoint[] = this.trajectoryPredictor.predict(
 			this.matchController.simulationRunner.world,
 			activeBody,
@@ -144,7 +158,7 @@ export class Universe {
 			this.matchController.simulationRunner.getCollisionSystem()
 		);
 		this.matchController.setActiveStonePredictedTrajectory(points);
-		this.rememberPredictedInput(activeBody, dragXPixels, dragYPixels);
+		this.pendingPrediction = false;
 	}
 
 	/** 盤面またはドラッグ量が表示threshold以上変化した場合だけtrueを返します。 */
@@ -170,6 +184,7 @@ export class Universe {
 
 	/** New Game時に盤面依存の予測キャッシュを無効化します。 */
 	private clearPredictionCache(): void {
+		this.pendingPrediction = false;
 		this.lastPredictedBody = undefined;
 		this.lastPredictedDragXPixels = undefined;
 		this.lastPredictedDragYPixels = undefined;

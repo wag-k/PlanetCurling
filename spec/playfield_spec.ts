@@ -2,6 +2,7 @@ import {GameClient, GameContext, RunnerGame} from "@akashic/headless-akashic";
 import * as path from "path";
 import {CpuSettings} from "../src/cpu_settings";
 import {GameBalance} from "../src/game_balance";
+import {CurlingStone} from "../src/match_controller";
 import {planetTypes, stages} from "../src/match_setup";
 import {LayoutRect, ResponsiveLayout} from "../src/responsive_layout";
 import {Setting} from "../src/setting";
@@ -214,13 +215,27 @@ describe("PlanetCurling playfield", (): void => {
 		client.sendPointMove(red.x - 60, red.y + 110, 1);
 		context.step();
 		expect(rocks.map(rock => [rock.x, rock.y])).toEqual(positions);
-		client.sendPointUp(red.x - 60, red.y + 110, 1);
+		const trail = visibleEntities(scene).find(node => "stone" in node) as g.E & {stone: CurlingStone};
+		const before = trail.stone.predictedTrajectory;
+		expect(before.length).toBeGreaterThan(1);
+		client.sendPointMove(red.x - 61, red.y + 110, 1);
+		context.step();
+		expect(trail.stone.predictedTrajectory).toEqual(before);
+		client.sendPointUp(red.x - 61, red.y + 110, 1);
 		context.step();
 		expect(red.srcY).toBe(red.srcHeight);
+		expect(trail.stone.predictedTrajectory).not.toEqual(before);
 		expect(stoneInputs()).toHaveLength(0);
 		for (let i = 0; i < client.game!.fps; ++i) context.step();
 		expect(rocks.map(rock => [rock.x, rock.y])).not.toEqual(positions);
 		expect(red.srcY).toBe(0);
+		const frames = Math.ceil(Setting.SimulationDurationPerShotSeconds / Setting.SimulationSecondsPerSecond * client.game!.fps);
+		for (let i = client.game!.fps; i < frames; ++i) context.step();
+		expect(trail.stone.actualTrajectory).toEqual(trail.stone.predictedTrajectory);
+		expect(texts()).toContain("BLUE TURN");
+		expect(stoneInputs()).toHaveLength(1);
+		expect(sprites("planets").some(sprite => sprite.srcX === 128
+			&& sprite.width === Math.round(layout.stoneSpriteSize * planetTypes[2].radius))).toBe(true);
 	}, 20000);
 
 	it("タイトルのルール4ページを移動し、閉じるまで背面の対戦を開始しない", (): void => {
