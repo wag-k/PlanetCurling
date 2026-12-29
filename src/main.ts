@@ -66,7 +66,7 @@ function main(_param: g.GameMainParameterObject): void {
 				rulesGate.runHumanInput((): void => {
 					if (!modeSelection.isVisible && cpuTurnController.isHumanStoneInputAllowed
 						&& matchController.activeStone === stone) {
-						universe.playerDrag(event.startDelta.x, event.startDelta.y);
+						if (universe.playerDrag(event.startDelta.x, event.startDelta.y)) launchGuide.modified();
 					}
 				});
 			});
@@ -74,7 +74,7 @@ function main(_param: g.GameMainParameterObject): void {
 				rulesGate.runHumanInput((): void => {
 					if (!modeSelection.isVisible && cpuTurnController.isHumanStoneInputAllowed
 						&& matchController.activeStone === stone) {
-						universe.releaseActiveStone();
+						if (universe.releaseActiveStone()) launchGuide.modified();
 					}
 				});
 			});
@@ -83,23 +83,16 @@ function main(_param: g.GameMainParameterObject): void {
 		/** 動的に生成されたStoneへ所有者色のViewと軌跡Viewを一度だけ追加します。 */
 		function synchronizeStoneViews(): void {
 			matchController.stones.forEach((stone: CurlingStone): void => {
-				const existing: PlanetView | undefined = renderer.findView(stone.body);
-				if (existing !== undefined) {
-					existing.setVisible(!stone.isAbsorbed);
-					existing.setInputActive(matchController.state === MatchState.Aiming
-					&& matchController.activeStone === stone && !stone.isAbsorbed
-						&& !modeSelection.isVisible && !rulesOverlay.isVisible && !scoreDetailsOverlay.isVisible
-						&& cpuTurnController.isHumanStoneInputAllowed);
-					return;
+				let view: PlanetView | undefined = renderer.findView(stone.body);
+				if (!view) {
+					renderer.addStoneTrajectory(stone);
+					view = renderer.addPlanet(stone.body, stone.owner);
+					bindStoneInput(stone, view);
 				}
-				renderer.addStoneTrajectory(stone);
-				const view: PlanetView = renderer.addPlanet(stone.body, stone.owner);
 				view.setVisible(!stone.isAbsorbed);
-				view.setInputActive(matchController.state === MatchState.Aiming
-					&& matchController.activeStone === stone && !stone.isAbsorbed
+				view.setInputActive(matchController.activeStone === stone && !stone.isAbsorbed
 					&& !modeSelection.isVisible && !rulesOverlay.isVisible && !scoreDetailsOverlay.isVisible
 					&& cpuTurnController.isHumanStoneInputAllowed);
-				bindStoneInput(stone, view);
 			});
 		}
 
@@ -170,9 +163,11 @@ function main(_param: g.GameMainParameterObject): void {
 			rulesGate.runFrame((): void => {
 				if (modeSelection.isVisible) return;
 				universe.update(1 / g.game.fps);
+				const cpuState: CpuTurnState = cpuTurnController.state;
 				cpuTurnController.update();
 				synchronizeStoneViews();
-				launchGuide.modified();
+				// CPUの照準が切り替わるときだけ、入力イベントなしで矢印を更新します。
+				if (cpuState !== cpuTurnController.state) launchGuide.modified();
 				hud.update();
 			});
 		});

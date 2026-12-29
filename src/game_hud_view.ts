@@ -87,6 +87,8 @@ export class GameHudView {
 	private readonly notice: g.Label;
 	/** 最後に案内した投球です。 */
 	private lastStone: CurlingStone | undefined;
+	/** 盤面が静止している間、同じ得点内訳を評価し直さないための前回状態です。 */
+	private lastState: MatchState | undefined;
 	/** 手番通知が消えるまでの残りフレーム数です。 */
 	private frames: number = 0;
 
@@ -151,22 +153,30 @@ export class GameHudView {
 		const ended: boolean = match.state === MatchState.EndTransition || match.state === MatchState.MatchFinished;
 		setLabel(this.end, "END " + match.currentEndNumber + " / " + match.endsPerMatch);
 		setLabel(this.mode, vsCpu ? "VS CPU   /   " + formatCpuDifficulty(this.config.cpuDifficulty) : "LOCAL 2P");
-		this.red.update(match, vsCpu);
-		this.blue.update(match, vsCpu);
+		if (match.state === MatchState.Simulating || match.state !== this.lastState || match.activeStone !== this.lastStone) {
+			this.updateScores(vsCpu);
+			this.lastState = match.state;
+		}
 		const name: string = vsCpu ? red ? "YOUR" : "CPU" : player;
 		setLabel(this.turn, ended ? "END SCORE" : name + " TURN", ended ? palette.gold : color);
 		setLabel(this.shot, "Shot " + match.getCurrentPlayerShotNumber() + " / " + match.shotsPerPlayerPerEnd
 			+ "    Throw " + match.getCurrentEndShotNumber() + " / " + match.maximumShotsPerEnd);
 		this.updateProgress(ended, color);
-		ScoreDetailsModel.fromMatchController(match).rows.forEach((row: ScoreDetailRow, index: number): void => {
-			const value: string = row.kind === ScoreDetailKind.Absorbed ? "ABS"
-				: row.kind === ScoreDetailKind.Unreleased ? "-" : String(row.points);
-			setLabel(this.stones[index], row.stoneId + "    " + value);
-		});
 		this.updateToggle(this.predictionButton, "PREDICTION", this.visibility.predictionVisible);
 		this.updateToggle(this.trailsButton, "TRAILS", this.visibility.trailsVisible);
 		this.updateNotice(player, color);
 		this.result.update(match, this.config.gameMode);
+	}
+
+	/** 物理進行中と手番・状態の切替時に、チーム合計と各投球の値を一緒に同期します。 */
+	private updateScores(vsCpu: boolean): void {
+		this.red.update(this.controller, vsCpu);
+		this.blue.update(this.controller, vsCpu);
+		ScoreDetailsModel.fromMatchController(this.controller).rows.forEach((row: ScoreDetailRow, index: number): void => {
+			const value: string = row.kind === ScoreDetailKind.Absorbed ? "ABS"
+				: row.kind === ScoreDetailKind.Unreleased ? "-" : String(row.points);
+			setLabel(this.stones[index], row.stoneId + "    " + value);
+		});
 	}
 
 	/** 記号に加えてON/OFFを表示し、切替操作を色だけに頼らず判別できるようにします。 */
@@ -212,10 +222,10 @@ export class GameHudView {
 	private updateNotice(player: string, color: string): void {
 		const stone = this.controller.activeStone;
 		if (stone && stone !== this.lastStone) {
-			this.lastStone = stone;
 			this.frames = 20;
 			setLabel(this.notice, player + (this.controller.completedShotsInCurrentEnd === 0 ? " STARTS" : " TURN"), color);
 		}
+		this.lastStone = stone;
 		if (this.frames > 0 && stone) {
 			this.notice.show();
 			this.notice.opacity = Math.min(1, this.frames / 10);
@@ -249,6 +259,8 @@ export class GameHudView {
 
 /** 端末回転時にスマホでは入力と進行を止め、タブレットでは操作を隠さず案内します。 */
 export class OrientationNoticeView {
+	/** 直前に確認した端末のサイズと向きです。 */
+	private layout: ResponsiveLayout;
 	/** スマホ縦持ち時だけ表示する全面の案内です。 */
 	private readonly blocker: g.E;
 	/** 右下の操作領域の外に表示する回転の案内です。 */
@@ -256,6 +268,7 @@ export class OrientationNoticeView {
 
 	/** 論理解像度上に案内を作り、実画面の向きだけを監視します。 */
 	constructor(scene: g.Scene, font: g.Font, layout: ResponsiveLayout) {
+		this.layout = layout;
 		const screen: LayoutRect = layout.screenRect;
 		this.blocker = new g.E({scene, parent: scene, width: screen.width, height: screen.height, touchable: true});
 		new g.Sprite({scene, parent: this.blocker, src: scene.asset.getImageById("titleSpace")});
@@ -275,7 +288,8 @@ export class OrientationNoticeView {
 
 	/** 横向きへ戻したときは元の盤面のまま再開します。 */
 	update(modalOpen: boolean): void {
-		const layout: ResponsiveLayout = calculateCurrentLayout(g.game.width, g.game.height);
+		const layout: ResponsiveLayout = calculateCurrentLayout(g.game.width, g.game.height, this.layout);
+		this.layout = layout;
 		if (layout.shouldBlockForPortrait) this.blocker.show();
 		else this.blocker.hide();
 		if (!modalOpen && layout.mode === LayoutMode.Portrait && !layout.shouldBlockForPortrait) this.banner.show();

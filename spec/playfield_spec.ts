@@ -64,9 +64,26 @@ describe("PlanetCurling playfield", (): void => {
 		expect(hit.y + hit.height / 2).toBe(y);
 		client.sendPointDown(x, y, 1);
 		client.sendPointMove(x - 28, y + 48, 1);
+		context.step();
+		expect(texts().some(text => text.indexOf("Release to launch") === 0 && text.endsWith("m/s"))).toBe(true);
 		client.sendPointUp(x - 28, y + 48, 1);
 		context.step();
 		expect(stoneInputs()).toHaveLength(0);
+		expect(texts().some(text => text.indexOf("Release to launch") === 0)).toBe(false);
+	});
+
+	it("照準待ちの静止盤面を毎フレーム再描画せず、入力すると再び同期する", (): void => {
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		for (let i: number = 0; i < client.game!.fps; ++i) context.step();
+		const target = visibleEntities(scene).filter(e => (e as g.Label).text === "TARGET")[0];
+		const center = (target.parent as g.E).parent as g.E;
+		const sync = jest.spyOn(center, "modified");
+		context.step();
+		expect(sync).not.toHaveBeenCalled();
+		const stone = stoneInputs()[0];
+		tap(context, client, new LayoutRect(stone.x, stone.y, stone.width, stone.height));
+		expect(sync).toHaveBeenCalled();
+		sync.mockRestore();
 	});
 
 	/** 操作ボタン・スコア・案内のうち、その時点で見えている文字を取得します。 */
@@ -143,6 +160,8 @@ describe("PlanetCurling playfield", (): void => {
 		expect(texts()).not.toContain("NEXT END");
 		tap(context, client, layout.rematchButtonRect);
 		expect(texts()).toEqual(expect.arrayContaining(["LOCAL 2P", "END 1 / 2", "RED TURN"]));
+		expect(texts()).toEqual(expect.arrayContaining(["R1    -", "R2    -", "R3    -", "B1    -", "B2    -", "B3    -"]));
+		expect(texts().filter(text => text === "0")).toHaveLength(4);
 		expect(texts()).not.toContain("FINAL SCORE");
 		expect(stoneInputs()).toHaveLength(1);
 	}, 20000);

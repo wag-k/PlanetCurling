@@ -357,14 +357,13 @@ export class ResponsiveLayout {
 	}
 }
 
-/** headlessでは論理解像度、browserではCSS viewportを読み、現在のレイアウトを返します。 */
-export function calculateCurrentLayout(logicalWidth: number, logicalHeight: number): ResponsiveLayout {
+/** 回転監視では、論理解像度と実viewportが同じ間は前回のレイアウトを再利用します。 */
+export function calculateCurrentLayout(logicalWidth: number, logicalHeight: number, previous?: ResponsiveLayout): ResponsiveLayout {
 	const browserAvailable: boolean = typeof window !== "undefined"
 		&& window.innerWidth > 0 && window.innerHeight > 0;
-	return ResponsiveLayout.calculate(
-		logicalWidth,
-		logicalHeight,
-		browserAvailable ? window.innerWidth : logicalWidth,
-		browserAvailable ? window.innerHeight : logicalHeight
-	);
+	const width: number = browserAvailable ? window.innerWidth : logicalWidth;
+	const height: number = browserAvailable ? window.innerHeight : logicalHeight;
+	if (previous && previous.logicalWidth === logicalWidth && previous.logicalHeight === logicalHeight
+		&& previous.deviceViewport.width === width && previous.deviceViewport.height === height) return previous;
+	return ResponsiveLayout.calculate(logicalWidth, logicalHeight, width, height);
 }

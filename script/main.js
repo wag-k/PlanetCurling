@@ -44,7 +44,8 @@ function main(_param) {
                 rulesGate.runHumanInput(function () {
                     if (!modeSelection.isVisible && cpuTurnController.isHumanStoneInputAllowed
                         && matchController.activeStone === stone) {
-                        universe.playerDrag(event.startDelta.x, event.startDelta.y);
+                        if (universe.playerDrag(event.startDelta.x, event.startDelta.y))
+                            launchGuide.modified();
                     }
                 });
             });
@@ -52,7 +53,8 @@ function main(_param) {
                 rulesGate.runHumanInput(function () {
                     if (!modeSelection.isVisible && cpuTurnController.isHumanStoneInputAllowed
                         && matchController.activeStone === stone) {
-                        universe.releaseActiveStone();
+                        if (universe.releaseActiveStone())
+                            launchGuide.modified();
                     }
                 });
             });
@@ -60,23 +62,16 @@ function main(_param) {
         /** 動的に生成されたStoneへ所有者色のViewと軌跡Viewを一度だけ追加します。 */
         function synchronizeStoneViews() {
             matchController.stones.forEach(function (stone) {
-                var existing = renderer.findView(stone.body);
-                if (existing !== undefined) {
-                    existing.setVisible(!stone.isAbsorbed);
-                    existing.setInputActive(matchController.state === match_controller_1.MatchState.Aiming
-                        && matchController.activeStone === stone && !stone.isAbsorbed
-                        && !modeSelection.isVisible && !rulesOverlay.isVisible && !scoreDetailsOverlay.isVisible
-                        && cpuTurnController.isHumanStoneInputAllowed);
-                    return;
+                var view = renderer.findView(stone.body);
+                if (!view) {
+                    renderer.addStoneTrajectory(stone);
+                    view = renderer.addPlanet(stone.body, stone.owner);
+                    bindStoneInput(stone, view);
                 }
-                renderer.addStoneTrajectory(stone);
-                var view = renderer.addPlanet(stone.body, stone.owner);
                 view.setVisible(!stone.isAbsorbed);
-                view.setInputActive(matchController.state === match_controller_1.MatchState.Aiming
-                    && matchController.activeStone === stone && !stone.isAbsorbed
+                view.setInputActive(matchController.activeStone === stone && !stone.isAbsorbed
                     && !modeSelection.isVisible && !rulesOverlay.isVisible && !scoreDetailsOverlay.isVisible
                     && cpuTurnController.isHumanStoneInputAllowed);
-                bindStoneInput(stone, view);
             });
         }
         /** New Game後も同じnewGame()を再利用して盤面Viewだけを再構築します。 */
@@ -138,9 +133,12 @@ function main(_param) {
                 if (modeSelection.isVisible)
                     return;
                 universe.update(1 / g.game.fps);
+                var cpuState = cpuTurnController.state;
                 cpuTurnController.update();
                 synchronizeStoneViews();
-                launchGuide.modified();
+                // CPUの照準が切り替わるときだけ、入力イベントなしで矢印を更新します。
+                if (cpuState !== cpuTurnController.state)
+                    launchGuide.modified();
                 hud.update();
             });
         });

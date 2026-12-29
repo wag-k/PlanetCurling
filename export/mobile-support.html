@@ -1,8 +1,9 @@
 <!-- G5.1 mobile support: akashic-cli-export-html --injectにより毎回再現可能に追加します。 -->
+<meta name="theme-color" content="#060c24">
 <style id="planet-curling-mobile-style">
 	html,
 	body {
-		background: #020b14;
+		background: #060c24;
 		overscroll-behavior: none;
 	}
 
@@ -32,6 +33,10 @@
 <script id="planet-curling-mobile-viewport">
 	(function () {
 		"use strict";
+		// 出力フォルダ名ではなくゲーム名をタブやブックマークに表示します。
+		document.title = "PlanetCurling";
+		document.documentElement.lang = "en";
+
 		/** 既存viewport metaへsafe area利用を追加し、重複metaは生成しません。 */
 		function enableViewportFit() {
 			var viewport = document.querySelector('meta[name="viewport"]');

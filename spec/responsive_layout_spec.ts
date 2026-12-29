@@ -1,6 +1,15 @@
-import {LayoutMode, LayoutRect, ResponsiveLayout} from "../src/responsive_layout";
+import {calculateCurrentLayout, LayoutMode, LayoutRect, ResponsiveLayout} from "../src/responsive_layout";
 
 describe("ResponsiveLayout", (): void => {
+	it("回転監視では同一サイズのレイアウトだけを再利用する", (): void => {
+		const portrait: ResponsiveLayout = ResponsiveLayout.calculate(1280, 720, 390, 844);
+		const current: ResponsiveLayout = calculateCurrentLayout(1280, 720, portrait);
+		expect(current).not.toBe(portrait);
+		expect(current.shouldBlockForPortrait).toBe(false);
+		expect(calculateCurrentLayout(1280, 720, current)).toBe(current);
+		expect(calculateCurrentLayout(1440, 810, current)).not.toBe(current);
+	});
+
 	it("1280×720論理解像度を720×720盤面と右560px HUDへ分離する", (): void => {
 		const layout: ResponsiveLayout = ResponsiveLayout.calculate(1280, 720, 1920, 1080);
 

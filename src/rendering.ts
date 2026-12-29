@@ -597,13 +597,13 @@ export class PlanetRenderer {
 		this.collisionEffects.splice(0, this.collisionEffects.length);
 	}
 
-	/** 全Viewを各物理モデルの最新状態へ同期します。 */
-	update(): void {
-		if (this.targetOrbitView !== undefined) {
-			this.targetOrbitView.update();
+	/** 入力時や物理進行時だけ全投球の再描画を要求し、衝突演出は盤面静止後も最後まで表示します。 */
+	update(boardChanged: boolean = true): void {
+		if (boardChanged) {
+			if (this.targetOrbitView !== undefined) this.targetOrbitView.update();
+			this.views.forEach((view: PlanetView): void => view.update());
+			this.trajectoryViews.forEach((view: StoneTrajectoryView): void => view.modified());
 		}
-		this.views.forEach((view: PlanetView): void => view.update());
-		this.trajectoryViews.forEach((view: StoneTrajectoryView): void => view.modified());
 		for (let index: number = this.collisionEffects.length - 1; index >= 0; index -= 1) {
 			if (!this.collisionEffects[index].update()) {
 				this.collisionEffects[index].destroy();
