@@ -11,7 +11,7 @@ PlanetCurlingは、惑星同士の万有引力を使ったカーリング風ゲ�
 - 2エンド制（各エンドは各プレイヤー3投、1試合合計12投）
 - End 1はRed先手・Blue最終投、End 2はBlue先手・Red最終投
 - 現在ターンの惑星をドラッグして初速度を決める操作
-- 基準速度を1.5倍したドラッグ投球
+- 4種類の惑星の性能比較とチーム別選択、太陽質量や小惑星帯が異なる4ステージ
 - 投球後に10ゲーム年だけ進み、照準中は停止する物理シミュレーション
 - 投球済み惑星を盤面とPhysicsWorldへ残す多体重力
 - 中心天体を追従する半径2 AUのターゲット軌道と位置得点帯
@@ -35,11 +35,33 @@ PlanetCurlingは、惑星同士の万有引力を使ったカーリング風ゲ�
 
 回転・摩擦・トルク、ネット対戦などはまだ実装していません。
 
+## 惑星とステージの選択
+
+タイトル右下の **PLANETS & STAGE** で、各惑星の **RED** / **BLUE** を押して割り当て、下段でステージを1つ選びます。BlueはCPUにも適用され、両チームで同じ惑星も選べます。**APPLY** でタイトルに戻り、**VS CPU** または **LOCAL 2P** で始めます。**CANCEL** は変更を破棄し、**RESET** は編集中の内容をすべてCLASSICに戻します。設定を開かなくても従来どおり遊べます。
+
+| 惑星 | 質量 | 衝突半径 | 同じ引き幅での初速 | 特徴 |
+|---|---:|---:|---:|---|
+| CLASSIC | 1.0倍 | 1.0倍 | 1.0倍 | 従来の黄・水色。ゲージの白線がこの基準 |
+| MINT | 0.6倍 | 0.8倍 | 1.2倍 | 小さくて速い。狭い隙間を狙いやすい |
+| MAGMA | 1.8倍 | 1.1倍 | 0.8倍 | 最も重い。相手の惑星を押し出しやすい |
+| AURORA | 0.9倍 | 1.4倍 | 0.9倍 | 最も大きい。接触を利用して軌道を変えやすい |
+
+![追加惑星の通常顔と投球顔。左からMINT、MAGMA、AURORA](image/planets.png)
+
+ステージは両チーム共通です。太陽の質量が変わっても、ターゲットの半径、得点式、試合の長さは同じです。
+
+- **CLASSIC**：従来の太陽、障害物なし。
+- **LOW GRAVITY**：太陽質量0.6倍。曲がりにくいので、まずは短めに引きます。
+- **HIGH GRAVITY**：太陽質量1.6倍。引力が強いので、長めに引いて吸収を避けます。
+- **ASTEROID BELT**：標準の太陽を5個の小惑星が周回します。岩も重力と衝突で動き、太陽に吸収されます。操作や得点の対象にはなりません。
+
+選択は両エンドと再戦で共通です。エンドごとに太陽と小惑星は初期配置に戻ります。設定を変えるには試合後に **CHANGE MODE** を選んでください。ページを再読み込みすると標準設定に戻ります。
+
 ## 遊び方
 
 1. タイトルの **HOW TO PLAY** から、投球順、得点、投げ方、衝突を図解で確認できます。
 2. CPUと遊ぶ場合は難易度（初期値は **NORMAL**）を選んで **VS CPU** を押します。2人で交互に遊ぶ場合は **LOCAL 2P** を押します。
-3. Redは赤い縁の黄色い惑星、Blueは青い縁の水色の惑星です。白い目印が付いた惑星を投げたい方向と逆に引きます。黄色の矢印が発射方向と強さ、右側の数値が初速度（m/s）です。
+3. 惑星の縁の色が所有者（赤＝Red、青＝Blue）です。白い目印が付いた惑星を投げたい方向と逆に引きます。黄色の矢印が発射方向と強さ、右側の数値が初速度（m/s）です。
 4. 点線は現在の盤面で最大10ゲーム年先までの予測です。照準中の白い菱形が予測の終点です。水色の **TARGET** を目安に狙い、離すと投球が確定します。
 5. 投げた惑星は一瞬ぎゅっと目をつぶって飛び出します。投球後は物理世界が10ゲーム年進み、実際に通った経路が実線で延びます。
 6. Vs CPUのBlue turnでは候補を1frameに1件ずつ探索し、最善手の予測線を約0.5秒見せてから自動投球します。
@@ -48,7 +70,7 @@ PlanetCurlingは、惑星同士の万有引力を使ったカーリング風ゲ�
 9. End 1でRedとBlueが3投ずつ終えると得点を固定します。**NEXT END** で盤面を初期化し、Blue先手のEnd 2を開始します。
 10. End 2も3投ずつ終えると、End 1とEnd 2の合計得点で勝敗を表示します。
 11. **RULES** はプレイ中やCPU THINKING中にも開けます。**CLOSE** 後は同じ状態から再開します。
-12. **Rematch** は同じMode / Difficultyを維持し、**Change Mode** で選択overlayへ戻れます。
+12. **Rematch** は同じモード・難易度・惑星・ステージを維持し、**Change Mode** で選択overlayへ戻れます。
 
 最終軌道得点は、`位置誤差 + 動径速度ペナルティ`で求めた実効軌道誤差から決まります。速度ペナルティは、太陽へ近づく／離れる相対動径速度を1ゲーム年分の距離へ換算した値です。そのためStoneが3 PT位置リング内に見えても、動径速度が大きければ2点以下になる場合があります。
 
@@ -80,7 +102,9 @@ src/
   collision.ts            連続円衝突判定・反発・中央吸収
   trajectory.ts           Akashic非依存の予測計算・sample記録
   game_balance.ts         SI単位の暫定ゲームバランス値
-  game_session.ts         Local 2P / Vs CPUとCPU難易度
+  game_session.ts         対戦モード・CPU難易度・適用済みの選択
+  match_setup.ts          惑星・ステージ定義、初速倍率、小惑星の初期条件
+  setup_view.ts           惑星比較、チーム別の割り当てとステージ選択
   cpu_settings.ts         候補密度・演出時間・utility weight
   cpu_candidate.ts        virtual dragの全方向候補生成
   cpu_simulation.ts       clone世界の10年候補simulation・盤面評価
@@ -186,12 +210,12 @@ GitHub Pagesの初回有効化と、CI成功をmerge条件にするRulesetの設
 - `Setting.EndsPerMatch`: 1試合のエンド数。現在は2エンド
 - `Setting.IntegratorKind`: 使用する積分器
 - `Setting.InputVelocityReferenceSeconds`: ドラッグ速度換算の基準時間。物理dtとは独立
-- `Setting.LaunchVelocityMultiplier`: 基準発射速度へ最後に掛ける倍率。現在は1.5
+- `Setting.LaunchVelocityMultiplier`: 全種類共通の基準倍率（1.5）。この値と惑星別の初速倍率を掛け合わせます
 - `Setting.ScoreVelocityReferenceSeconds`: 動径速度を距離誤差へ換算する時間。現在は1年
 - `Setting.PredictionDurationSeconds`: 軌道予測期間。現在は本番1投と同じ10年
 - `Setting.TrajectorySampleIntervalSeconds`: 予測・実軌跡の描画sample間隔。現在は10日
 
-暫定ゲームバランス値は`src/game_balance.ts`へ集約しています。中央天体は`6 × 10^26 kg`、投球惑星は`6 × 10^24 kg`（中央天体の1%）です。衝突半径は描画・物理モデルの半径と独立しており、投石0.15 AU、中央天体0.25 AU、投石同士の反発係数は0.9です。万有引力定数やNewton重力式は変更していません。
+`src/game_balance.ts`にある標準値を基に、惑星とステージの倍率を適用します。CLASSICの中央天体は`6 × 10^26 kg`、投球惑星は`6 × 10^24 kg`（中央天体の1%）です。衝突半径は描画・物理モデルの半径と独立しており、投石0.15 AU、中央天体0.25 AU、投石同士の反発係数は0.9です。万有引力定数やNewton重力式は変更していません。
 
 積分器を変更するには `Setting.IntegratorKind` を次のいずれかへ変更します。
 
@@ -226,7 +250,7 @@ G5ではRed/Blue得点、turn、player shot / total shot、Stone別の`0～3` / 
 
 ## Phase G6 CPU opponent
 
-Vs CPUではRedだけをHuman、BlueだけをCPUが操作します。CPUは最大300 logical pxのvirtual dragを`calculateLaunchVelocity()`へ渡し、人間と同じ初速度範囲から360度全方向を探索します。Easyは36 global候補、Normalは64 global＋3×3 refinement（重複中心を除く合計72）、Hardは120 global＋5×5 refinement（合計144）です。
+Vs CPUではRedだけをHuman、BlueだけをCPUが操作します。CPUは最大300 logical pxのvirtual dragを`planetLaunchVelocity()`経由で`calculateLaunchVelocity()`へ渡し、人間と同じ初速度範囲から360度全方向を探索します。Easyは36 global候補、Normalは64 global＋3×3 refinement（重複中心を除く合計72）、Hardは120 global＋5×5 refinement（合計144）です。
 
 各候補は現在の`PhysicsWorld`をdeep cloneし、`CollisionSystem.cloneForWorld()`、同じIntegrator、6時間base dt、10ゲーム年を使って最終盤面だけを計算します。全候補の`TrajectoryPoint[]`は作らず、最善1候補だけ既存`TrajectoryPredictor`で表示します。評価はCPUとHumanの最終得点差を最優先し、連続軌道品質、新規Human吸収、既存CPU吸収、active Stone吸収を補助にします。探索順とtie-breakに乱数はなく、同じ盤面・難易度なら同じ投球です。
 
@@ -236,8 +260,9 @@ Vs CPUではRedだけをHuman、BlueだけをCPUが操作します。CPUは最�
 | --- | --- |
 | Stone / Central mass、両collision radius、restitution、target orbit、score bands | `src/game_balance.ts` (`GameBalance`) |
 | launch multiplier、6時間dt、10年simulation、10年prediction | `src/setting.ts` (`Setting`) |
+| 惑星別の倍率、太陽質量の倍率、小惑星の配置 | `src/match_setup.ts` (`planetTypes` / `stages`) |
 
-今回、これらの既存値は変更していません。ゲーム内設定画面は設けず、得点は「位置誤差 + 動径速度」の既存ルールを維持します。
+得点は「位置誤差 + 動径速度」の既存ルールを維持します。
 
 ## Phase G6.1 How to Play / Rules UI
 

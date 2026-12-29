@@ -6,7 +6,7 @@
 flowchart TD
     Input["Input<br/>Akashicのドラッグ入力"] --> Simulation["Simulation<br/>実時間をゲーム内時間へ換算"]
     Simulation --> Runner["SimulationRunner<br/>accumulatorと固定dt"]
-    Runner --> Collision["Collision System<br/>pre-step safety / swept collision"]
+    Runner --> Collision["Collision System<br/>swept collision / earliest TOI"]
     Collision --> Integrator["Physics Integrator<br/>Symplectic Euler / Velocity Verlet"]
     Integrator --> Collision
     Collision --> Model["Physics Model<br/>PhysicsWorld / Planet"]
@@ -39,7 +39,7 @@ a_i,j = G * m_j / |r_j - r_i|^3 * (r_j - r_i)
 
 `calculateAccelerations(bodies)` は、ある同一時刻の全位置を読み取って全加速度をまとめて返します。積分器は天体を順番に完全更新しないため、更新済み位置と更新前位置が同じ重力評価に混在しません。
 
-同じ位置にある異なる天体間では式が特異になります。G4では登録済みの投石と中央天体について、積分前に重なりを解決または吸収してから重力を評価します。衝突対象外として新規追加した天体や、重力ソフトニングは別途考慮が必要です。
+同じ位置にある異なる天体間では式が特異になります。本番の時系列ソルバーは全体の仮積分から最初の接触を求めるため、初期配置で中心座標を完全に一致させないでください。重力ソフトニングは行いません。
 
 ## 固定タイムステップ
 
@@ -53,20 +53,26 @@ a_i,j = G * m_j / |r_j - r_i|^3 * (r_j - r_i)
 
 各固定ステップは、初期重なり・吸収の安全処理、開始位置保存、積分、連続衝突解決、通知の順です。衝突系は積分器の外側にあるため、Symplectic EulerとVelocity Verletのどちらでも同じルールを使います。
 
+## 選択による初期条件
+
+`MatchSetup` は標準の投球質量・接触半径・初速と太陽質量に対する倍率を指定します。各Endの太陽質量は `GameBalance.CentralBodyMassKg × stage.sunMass` です。ステージを切り替えても万有引力定数、太陽の吸収半径、目標軌道、得点閾値は変えません。
+
+小惑星帯では各Endの開始時に太陽中心の極座標（AU、度）をmとラジアンへ変換します。軌道半径を `r`、太陽質量を `M` とし、接線方向に `sqrt(G × M / r)` の初速度（m/s）を与えます。これは初期値であって固定軌道ではありません。以後は他の天体と同じ重力・積分・衝突・吸収の対象です。小惑星の質量は標準の投球惑星の0.35倍、接触半径は0.7倍です。
+
 ## 円衝突と連続判定
 
-ゲームプレイ用の衝突半径は描画用`Planet.radius`と分離しています。投石は0.15 AU、中央天体は0.25 AUです。固定dtが6時間と大きいため、ステップ終了位置の重なりだけでなく、相対移動に対して次の二次方程式を解きます。
+ゲームプレイ用の接触半径`Planet.collisionRadiusMetres`は`Planet.radius`と分離し、cloneにも保持します。投石は0.15 AU × 惑星別の半径倍率、中央天体は0.25 AUです。固定dtが6時間と大きいため、ステップ終了位置の重なりだけでなく、相対移動に対して次の二次方程式を解きます。
 
 ```text
 |relativeStart + relativeMove × t|² = (radiusA + radiusB)²
 0 <= t <= 1
 ```
 
-区間内の最小解を接触時刻とし、接触位置へ戻してから残り時間を衝突後速度で進めます。これにより、1ステップ中に両者の位置が入れ替わる高速衝突も検出します。
+各軸について、開始時の距離が半径和と区間の相対移動量の絶対値の和を超えるペアは接触できないので除外します。残るペアの区間内の最小解を接触時刻とし、その時刻まで全体を再積分してから衝突を解決し、残り時間も同じ積分器で全天体を進めます。これにより、1ステップ中に両者の位置が入れ替わる高速衝突も検出します。
 
 投石同士は法線方向へ反発係数0.9のインパルスを適用します。逆質量を使う一般式なので異なる質量にも対応し、接線方向速度は変更しません。分離中の接触には再度インパルスを加えず、めり込みだけを逆質量比で補正します。
 
-中央天体との接触は反発ではなく吸収です。接触した投石を`PhysicsWorld`と衝突対象一覧から除外するため、以後は重力源にもなりません。中央天体の位置・速度・質量は吸収によって変更しません。
+中央天体との接触は反発ではなく吸収です。接触した投石や小惑星を`PhysicsWorld`と衝突対象一覧から除外するため、以後は重力源にもなりません。中央天体の位置・速度・質量は吸収によって変更しません。
 
 ## 描画周期との分離
 
@@ -123,19 +129,19 @@ static get IntegratorKind(): PhysicsIntegratorKind {
 
 ## ドラッグ速度の分離
 
-ドラッグ量から初速度への換算は `calculateLaunchVelocity()` が担当します。換算には `Setting.InputVelocityReferenceSeconds` と `Setting.DragVelocityDivisor` を使い、最後に `Setting.LaunchVelocityMultiplier`（現在は1.5）を掛けます。`PhysicsStepSeconds` は参照しないため、物理dtを変更しても操作感が直接変化しません。
+ドラッグ量から初速度への換算は `calculateLaunchVelocity()` が担当します。人間とCPUは `planetLaunchVelocity()` を通し、`Setting.InputVelocityReferenceSeconds` と `Setting.DragVelocityDivisor` で換算した速度に `Setting.LaunchVelocityMultiplier`（1.5）と惑星の初速倍率を掛けます。`PhysicsStepSeconds` は参照しないため、物理dtを変更しても操作感が直接変化しません。
 
 ## 本番物理を使う軌道予測
 
 `TrajectoryPredictor`は簡易式や粗いdtを使わず、現在の`PhysicsWorld`をdeep cloneして、本番と同じ`PhysicsIntegratorKind`、6時間dt、10年を別の`SimulationRunner`で計算します。衝突系も天体参照をclone側へ対応付けて複製するため、activeStoneの表示予測に投石反発と中央吸収が反映されます。`PhysicsWorld.cloneWithMapping()`が元の`Planet`参照からclone側の対応天体を返すため、予測対象を配列indexの意味に依存せず指定できます。
 
-clone側のmass、radius、position、velocity、accelerationはすべて独立しています。仮のlaunch velocityと14,600回の予測ステップはcloneだけへ適用され、本番世界へ副作用を与えません。
+clone側のmass、radius、collisionRadiusMetres、position、velocity、accelerationはすべて独立しています。仮のlaunch velocityと14,600回の予測ステップはcloneだけへ適用され、本番世界へ副作用を与えません。
 
-予測と実軌跡の物理状態は6時間ごとに更新しますが、`TrajectoryRecorder`は10ゲーム日ごとの`TrajectoryPoint`だけを保存します。samplingは描画量と履歴量だけを削減し、積分結果は変えません。`SimulationRunner.advance()`の任意after-stepコールバックを記録に使い、Integratorは物理計算だけを担当します。
+予測と実軌跡の物理状態は6時間ごとに更新しますが、`TrajectoryRecorder`は10ゲーム日ごとの`TrajectoryPoint`に加え、反発点・吸収点を記録します。samplingは描画量と履歴量だけを削減し、積分結果は変えません。`SimulationRunner.advance()`の任意after-stepコールバックを記録に使い、Integratorは物理計算だけを担当します。
 
 ## CPU候補のexact clone simulation
 
-`CpuShotSimulator`もTrajectory Predictorと同じclone境界を利用します。現在のBlue Aiming盤面を`PhysicsWorld.cloneWithMapping()`で複製し、active Stoneのcloneだけへ候補初速度を設定します。`CollisionSystem.cloneForWorld()`で中央天体と参加Stoneの参照をclone側へ張り替え、選択中の同じIntegrator、21,600秒のbase dt、365日基準の10年（14,600 base step）を`SimulationRunner`で完走します。
+`CpuShotSimulator`もTrajectory Predictorと同じclone境界を利用します。現在のBlue Aiming盤面を`PhysicsWorld.cloneWithMapping()`で複製し、active Stoneのcloneだけへ候補初速度を設定します。`CollisionSystem.cloneForWorld()`で太陽と参加中の投球惑星・小惑星の参照をclone側へ張り替え、選択中の同じIntegrator、21,600秒のbase dt、365日基準の10年（14,600 base step）を`SimulationRunner`で完走します。
 
 候補simulationは最終位置・速度・吸収有無・得点だけを返し、10日sampleや`TrajectoryPoint[]`を生成しません。最善候補だけは決定後に既存`TrajectoryPredictor`をもう一度使い、Humanへ狙いを表示します。CPU専用の重力式、粗いdt、短い期間、collision省略はありません。
 
