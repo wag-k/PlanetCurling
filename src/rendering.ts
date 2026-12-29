@@ -80,7 +80,7 @@ class OrbitGuide extends g.CacheableE {
 	private readonly extent: number;
 
 	/** キャッシュの原点と注釈を中心天体からの相対座標で配置します。 */
-	constructor(parent: g.E, layout: ResponsiveLayout, font: g.Font, pixelsPerMetre: number) {
+	constructor(parent: g.E, captions: g.E, layout: ResponsiveLayout, font: g.Font, pixelsPerMetre: number) {
 		const rings: ScoringRingDefinition[] = createScoringRingDefinitions();
 		const extent: number = Math.ceil(rings[rings.length - 1].radiusMetres * pixelsPerMetre) + 54;
 		super({scene: parent.scene, parent, x: -extent, y: -extent, width: extent * 2, height: extent * 2});
@@ -91,12 +91,12 @@ class OrbitGuide extends g.CacheableE {
 		rings.forEach((ring: ScoringRingDefinition): void => {
 			if (!ring.label) return;
 			const angle: number = this.labelAngle(ring.kind);
-			const x: number = extent + Math.round(Math.cos(angle) * extent);
-			const y: number = extent + Math.round(Math.sin(angle) * extent);
+			const x: number = Math.round(Math.cos(angle) * extent);
+			const y: number = Math.round(Math.sin(angle) * extent);
 			const width: number = ring.kind === ScoringRingKind.Target ? 110 : 62;
 			const rect = new LayoutRect(x - width / 2, y - 16, width, 32);
-			new Panel(this, rect, palette.space, ring.color);
-			label(this, font, rect, ring.label, layout.ringFontSize, ring.color);
+			const box = new Panel(captions, rect, palette.space, ring.color);
+			label(box, font, new LayoutRect(0, 0, width, rect.height), ring.label, layout.ringFontSize, ring.color);
 		});
 	}
 
@@ -152,6 +152,8 @@ class OrbitGuide extends g.CacheableE {
 export class TargetOrbitView {
 	/** 盤面上の太陽の中心を原点とする親Entityです。 */
 	readonly entity: g.E;
+	/** 軌跡より上、惑星より下の層に置くラベルの共通原点です。 */
+	private readonly captions: g.E;
 	/** リセット後の新しい太陽へ切り替えるための参照です。 */
 	private centralBody: Planet;
 	/** 物理世界の表示幅（m）です。 */
@@ -160,12 +162,15 @@ export class TargetOrbitView {
 	private readonly board: LayoutRect;
 
 	/** 相対位置が固定されたガイドを初回だけ作成します。 */
-	constructor(scene: g.Scene, parent: g.E, centralBody: Planet, worldSpanMeters: number, layout: ResponsiveLayout, font: g.Font) {
+	constructor(
+		scene: g.Scene, parent: g.E, foreground: g.E, centralBody: Planet, worldSpanMeters: number, layout: ResponsiveLayout, font: g.Font
+	) {
 		this.centralBody = centralBody;
 		this.worldSpanMeters = worldSpanMeters;
 		this.board = layout.boardRect;
 		this.entity = new g.E({scene, parent});
-		new OrbitGuide(this.entity, layout, font, this.board.width / worldSpanMeters);
+		this.captions = new g.E({scene, parent: foreground});
+		new OrbitGuide(this.entity, this.captions, layout, font, this.board.width / worldSpanMeters);
 		this.update();
 	}
 
@@ -180,6 +185,8 @@ export class TargetOrbitView {
 		this.entity.x = this.board.x + metersToPixels(this.centralBody.pos.x, this.worldSpanMeters, this.board.width);
 		this.entity.y = this.board.y + metersToPixels(this.centralBody.pos.y, this.worldSpanMeters, this.board.width);
 		this.entity.modified();
+		this.captions.moveTo(this.entity.x, this.entity.y);
+		this.captions.modified();
 	}
 }
 
@@ -489,7 +496,7 @@ export class PlanetRenderer {
 	/** UIより背面で全投球の予測・実軌跡を描く固定レイヤーです。 */
 	private readonly trajectoryLayer: g.E;
 
-	/** UIより背面で天体と既存ベクトルを描く固定レイヤーです。 */
+	/** 軌跡の上に軌道ラベル、天体の順に描く固定レイヤーです。 */
 	private readonly planetLayer: g.E;
 
 	/** UIより背面、天体より前面で衝突フラッシュを描く固定レイヤーです。 */
@@ -548,6 +555,7 @@ export class PlanetRenderer {
 			this.targetOrbitView = new TargetOrbitView(
 				this.scene,
 				this.targetLayer,
+				this.planetLayer,
 				centralBody,
 				this.worldSpanMeters,
 				this.layout,

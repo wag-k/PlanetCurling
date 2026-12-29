@@ -158,7 +158,8 @@ export class GameHudView {
 			this.lastState = match.state;
 		}
 		const name: string = vsCpu ? red ? "YOUR" : "CPU" : player;
-		setLabel(this.turn, ended ? "END SCORE" : name + " TURN", ended ? palette.gold : color);
+		const action: string = match.state === MatchState.Aiming ? " TURN" : " SHOT";
+		setLabel(this.turn, ended ? "END SCORE" : name + action, ended ? palette.gold : color);
 		setLabel(this.shot, "Shot " + match.getCurrentPlayerShotNumber() + " / " + match.shotsPerPlayerPerEnd
 			+ "    Throw " + match.getCurrentEndShotNumber() + " / " + match.maximumShotsPerEnd);
 		this.updateProgress(ended, color);
@@ -244,6 +245,10 @@ export class GameHudView {
 		new g.Sprite({scene, parent: root, x: logo.x, y: logo.y, src: image, width: logo.width, height: logo.height,
 			srcWidth: image.width, srcHeight: image.height});
 		const key: LayoutRect = layout.legendRect;
+		// 外へ飛んだ投球の軌跡が凡例と重なっても読めるよう、星雲を残した半透明の台紙を敷きます。
+		const backing = new Panel(root, key, palette.space, palette.control);
+		backing.opacity = 0.68;
+		backing.modified();
 		const mid: number = key.width / 2;
 		const size: number = layout.statusFontSize;
 		for (let i: number = 0; i < 5; ++i) {

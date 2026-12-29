@@ -50,7 +50,7 @@ export class ScoreDetailsOverlayView implements RulesVisibility {
 		}
 		label(root, bold, box.row(554, 40, 28), "Effective error = position error + radial-speed penalty",
 			layout.rulesHeadingFontSize, palette.gold);
-		label(root, font, box.row(596, 34, 28), "Lower error earns more points. The rings show position only.",
+		label(root, font, box.row(596, 34, 28), "The rings show position only. Scores use unrounded values.",
 			layout.rulesBodyFontSize, palette.white);
 		label(root, font, box.row(632, 32, 28), "ABS = absorbed by the Sun (0 points)     /     - = no value",
 			layout.rulesDetailFontSize, palette.muted);

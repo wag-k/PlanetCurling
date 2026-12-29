@@ -58,6 +58,10 @@ describe("PlanetCurling playfield", (): void => {
 		]));
 		const target: g.E = entities.filter((e): boolean => (e as g.Label).text === "TARGET")[0];
 		expect((target.parent as g.E).parent).toMatchObject({x: sunX, y: sunY});
+		const path = entities.filter((e): boolean => "stone" in e)[0];
+		expect(path).toBeDefined();
+		expect(entities.indexOf(path)).toBeLessThan(entities.indexOf(target));
+		expect(entities.indexOf(target)).toBeLessThan(entities.indexOf(bodies[0]));
 		expect(stoneInputs()).toHaveLength(1);
 		const hit: g.E = stoneInputs()[0];
 		expect(hit.x + hit.width / 2).toBe(x);
@@ -69,6 +73,7 @@ describe("PlanetCurling playfield", (): void => {
 		client.sendPointUp(x - 28, y + 48, 1);
 		context.step();
 		expect(stoneInputs()).toHaveLength(0);
+		expect(texts()).toContain("RED SHOT");
 		expect(texts().some(text => text.indexOf("Release to launch") === 0)).toBe(false);
 	});
 
