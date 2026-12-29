@@ -177,6 +177,12 @@ export class ResponsiveLayout {
 	readonly rulesDetailFontSize: number;
 	/** activeStoneだけに使う透明タッチ領域の一辺です。 */
 	readonly stoneTouchTargetSize: number;
+	/** 惑星の透明な縁を含む描画サイズ（論理px）です。 */
+	readonly stoneSpriteSize: number;
+	/** コロナを含めた太陽の描画サイズ（論理px）です。 */
+	readonly sunSpriteSize: number;
+	/** 盤面のリング注釈に使用する文字サイズ（論理px）です。 */
+	readonly ringFontSize: number;
 	/** Launch GuideをStoneから離して開始する距離です。 */
 	readonly launchGuideStartOffset: number;
 	/** Launch Guideの最小長です。 */
@@ -300,7 +306,10 @@ export class ResponsiveLayout {
 		this.rulesBodyFontSize = compact ? 21 : 20;
 		this.rulesDetailFontSize = compact ? 18 : 17;
 		this.stoneTouchTargetSize = compact ? 128 : 112;
-		this.launchGuideStartOffset = compact ? 30 : 22;
+		this.stoneSpriteSize = compact ? 48 : 42;
+		this.sunSpriteSize = compact ? 60 : 56;
+		this.ringFontSize = compact ? 20 : 18;
+		this.launchGuideStartOffset = compact ? 34 : 29;
 		this.launchGuideMinimumLength = compact ? 72 : 52;
 		this.launchGuideMaximumLength = compact ? 220 : 180;
 		this.launchGuideWidth = compact ? 7 : 5;

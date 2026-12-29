@@ -3,7 +3,7 @@ import {GameBalance} from "./game_balance";
 import {GameHudView, OrientationNoticeView} from "./game_hud_view";
 import {GameModeSelectionView} from "./game_mode_view";
 import {GameSessionConfig} from "./game_session";
-import {CurlingStone, MatchController, MatchState, Player} from "./match_controller";
+import {CurlingStone, MatchController, MatchState} from "./match_controller";
 import {createPhysicsIntegrator} from "./physics_integrator";
 import {PhysicsWorld} from "./physics_world";
 import {LaunchGuideView, PlanetRenderer, PlanetView} from "./rendering";
@@ -18,7 +18,7 @@ import {Universe} from "./universe";
 
 /** PlanetCurlingのScene構築とController / Renderer / HUDの接続だけを担当します。 */
 function main(_param: g.GameMainParameterObject): void {
-	const scene: g.Scene = new g.Scene({game: g.game, assetIds: ["titleSpace", "titleLogo", "planet1", "planet2", "sun", "se"]});
+	const scene: g.Scene = new g.Scene({game: g.game, assetIds: ["titleSpace", "titleLogo", "orbs", "nebula", "se"]});
 	const font: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: ["Arial", "sans-serif"], size: 40});
 	const bold: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: ["Arial", "sans-serif"], fontWeight: "bold", size: 48});
 
@@ -30,7 +30,7 @@ function main(_param: g.GameMainParameterObject): void {
 		const rulesState: RulesOverlayState = new RulesOverlayState(
 			RulesContent.createDefault(matchController.scoreEvaluator)
 		);
-		const renderer: PlanetRenderer = new PlanetRenderer(scene, GameBalance.WorldSpanMeters, layout);
+		const renderer: PlanetRenderer = new PlanetRenderer(scene, GameBalance.WorldSpanMeters, layout, bold);
 		const universe: Universe = new Universe(matchController, renderer, GameBalance.WorldSpanMeters, g.game.width);
 		const sessionConfig: GameSessionConfig = new GameSessionConfig();
 		const cpuTurnController: CpuTurnController = new CpuTurnController(
@@ -92,7 +92,7 @@ function main(_param: g.GameMainParameterObject): void {
 					return;
 				}
 				renderer.addStoneTrajectory(stone);
-				const view: PlanetView = renderer.addPlanet(stone.body, stone.owner === Player.Red ? "planet1" : "planet2", true);
+				const view: PlanetView = renderer.addPlanet(stone.body, stone.owner);
 				view.setVisible(!stone.isAbsorbed);
 				view.setInputActive(matchController.state === MatchState.Aiming
 					&& matchController.activeStone === stone && !stone.isAbsorbed
@@ -106,7 +106,7 @@ function main(_param: g.GameMainParameterObject): void {
 		function rebuildPlanetViews(): void {
 			renderer.clear();
 			renderer.setTargetOrbit(matchController.centralBody);
-			renderer.addPlanet(matchController.centralBody, "sun");
+			renderer.addPlanet(matchController.centralBody);
 			synchronizeStoneViews();
 			renderer.update();
 		}

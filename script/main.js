@@ -17,7 +17,7 @@ var simulation_runner_1 = require("./simulation_runner");
 var universe_1 = require("./universe");
 /** PlanetCurlingのScene構築とController / Renderer / HUDの接続だけを担当します。 */
 function main(_param) {
-    var scene = new g.Scene({ game: g.game, assetIds: ["titleSpace", "titleLogo", "planet1", "planet2", "sun", "se"] });
+    var scene = new g.Scene({ game: g.game, assetIds: ["titleSpace", "titleLogo", "orbs", "nebula", "se"] });
     var font = new g.DynamicFont({ game: g.game, fontFamily: ["Arial", "sans-serif"], size: 40 });
     var bold = new g.DynamicFont({ game: g.game, fontFamily: ["Arial", "sans-serif"], fontWeight: "bold", size: 48 });
     scene.onLoad.add(function () {
@@ -25,7 +25,7 @@ function main(_param) {
         var runner = new simulation_runner_1.SimulationRunner(new physics_world_1.PhysicsWorld(), physics_integrator_1.createPhysicsIntegrator(setting_1.Setting.IntegratorKind), setting_1.Setting.PhysicsStepSeconds);
         var matchController = new match_controller_1.MatchController(runner);
         var rulesState = new rules_state_1.RulesOverlayState(rules_content_1.RulesContent.createDefault(matchController.scoreEvaluator));
-        var renderer = new rendering_1.PlanetRenderer(scene, game_balance_1.GameBalance.WorldSpanMeters, layout);
+        var renderer = new rendering_1.PlanetRenderer(scene, game_balance_1.GameBalance.WorldSpanMeters, layout, bold);
         var universe = new universe_1.Universe(matchController, renderer, game_balance_1.GameBalance.WorldSpanMeters, g.game.width);
         var sessionConfig = new game_session_1.GameSessionConfig();
         var cpuTurnController = new cpu_turn_controller_1.CpuTurnController(sessionConfig, matchController, universe.trajectoryPredictor, game_balance_1.GameBalance.WorldSpanMeters, g.game.width);
@@ -70,7 +70,7 @@ function main(_param) {
                     return;
                 }
                 renderer.addStoneTrajectory(stone);
-                var view = renderer.addPlanet(stone.body, stone.owner === match_controller_1.Player.Red ? "planet1" : "planet2", true);
+                var view = renderer.addPlanet(stone.body, stone.owner);
                 view.setVisible(!stone.isAbsorbed);
                 view.setInputActive(matchController.state === match_controller_1.MatchState.Aiming
                     && matchController.activeStone === stone && !stone.isAbsorbed
@@ -83,7 +83,7 @@ function main(_param) {
         function rebuildPlanetViews() {
             renderer.clear();
             renderer.setTargetOrbit(matchController.centralBody);
-            renderer.addPlanet(matchController.centralBody, "sun");
+            renderer.addPlanet(matchController.centralBody);
             synchronizeStoneViews();
             renderer.update();
         }

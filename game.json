@@ -33,23 +33,17 @@
 			"height": 200,
 			"path": "image/gravity_vector.png"
 		},
-		"planet1": {
+		"orbs": {
 			"type": "image",
-			"width": 164,
-			"height": 165,
-			"path": "image/planet1.PNG"
+			"width": 384,
+			"height": 128,
+			"path": "image/orbs.png"
 		},
-		"planet2": {
+		"nebula": {
 			"type": "image",
-			"width": 165,
-			"height": 171,
-			"path": "image/planet2.PNG"
-		},
-		"sun": {
-			"type": "image",
-			"width": 195,
-			"height": 196,
-			"path": "image/sun.PNG"
+			"width": 720,
+			"height": 720,
+			"path": "image/nebula.jpg"
 		},
 		"velocity_vector": {
 			"type": "image",
@@ -220,6 +214,11 @@
 		"ui": {
 			"type": "script",
 			"path": "script/ui.js",
+			"global": true
+		},
+		"orb_view": {
+			"type": "script",
+			"path": "script/orb_view.js",
 			"global": true
 		}
 	},
