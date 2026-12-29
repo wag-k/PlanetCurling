@@ -1,7 +1,7 @@
 import {CollisionEvent} from "./collision";
 import {CollisionPresentationEvent, TrajectoryVisibility} from "./game_presentation";
 import {CurlingStone, Player} from "./match_controller";
-import {orb, OrbHalo} from "./orb_view";
+import {orb, OrbHalo, OrbLaunch} from "./orb_view";
 import {Planet} from "./planet";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
 import {createScoringRingDefinitions, ScoringRingDefinition, ScoringRingKind} from "./scoring_ring";
@@ -378,6 +378,8 @@ export class PlanetView {
 
 	/** 天体の後ろの光と、人間の操作が可能な場合だけの目印です。 */
 	private readonly halo: OrbHalo;
+	/** 投球確定時に一度だけ生成し、次の手番で同じ惑星の演出を繰り返さないようにします。 */
+	private launch?: OrbLaunch;
 	/** 物理世界の表示幅（m）です。 */
 	private readonly worldSpanMeters: number;
 
@@ -434,6 +436,14 @@ export class PlanetView {
 			this.inputEntity.y = touchRect.y;
 			this.inputEntity.modified();
 		}
+	}
+
+	/** 位置同期はドラッグ中にも走るので、演出は投球後のゲーム更新でだけ1コマ進めます。 */
+	advanceLaunch(): void {
+		if (!this.launch) {
+			this.launch = new OrbLaunch(this.entity, this.halo, this.model.velocity.x, this.model.velocity.y);
+		}
+		this.launch.advance();
 	}
 
 	/** 天体Spriteと光彩をまとめて表示・非表示へ切り替えます。 */

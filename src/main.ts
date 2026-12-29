@@ -93,6 +93,8 @@ function main(_param: g.GameMainParameterObject): void {
 				view.setInputActive(matchController.activeStone === stone && !stone.isAbsorbed
 					&& !modeSelection.isVisible && !rulesOverlay.isVisible && !scoreDetailsOverlay.isVisible
 					&& cpuTurnController.isHumanStoneInputAllowed);
+				// 人間とCPUの投球確定を同じ場所で拾い、モーダル中は演出も進めません。
+				if (stone.isReleased && !stone.isAbsorbed) view.advanceLaunch();
 			});
 		}
 

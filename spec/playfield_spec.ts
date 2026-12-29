@@ -1,5 +1,6 @@
 import {GameClient, GameContext, RunnerGame} from "@akashic/headless-akashic";
 import * as path from "path";
+import {CpuSettings} from "../src/cpu_settings";
 import {GameBalance} from "../src/game_balance";
 import {LayoutRect, ResponsiveLayout} from "../src/responsive_layout";
 import {Setting} from "../src/setting";
@@ -42,6 +43,12 @@ describe("PlanetCurling playfield", (): void => {
 		return visibleEntities(scene).filter((node): boolean => node.touchable && node.width === layout.stoneTouchTargetSize);
 	}
 
+	/** HUDの小さなアイコンと太陽を除き、盤上の惑星だけを投球順で返します。 */
+	function boardPlanets(): g.Sprite[] {
+		return visibleEntities(scene).filter((node): node is g.Sprite =>
+			!!(node as g.Sprite).src && node.width === layout.stoneSpriteSize && node.anchorX === 0.5 && node.anchorY === 0.5);
+	}
+
 	it("太陽・軌道・操作中の惑星を物理座標の中心に揃え、投球中は入力を外す", (): void => {
 		expect(stoneInputs()).toHaveLength(0);
 		tap(context, client, layout.localTwoPlayerButtonRect);
@@ -75,6 +82,31 @@ describe("PlanetCurling playfield", (): void => {
 		expect(stoneInputs()).toHaveLength(0);
 		expect(texts()).toContain("RED SHOT");
 		expect(texts().some(text => text.indexOf("Release to launch") === 0)).toBe(false);
+	});
+
+	it("リリースした惑星だけが一度目をつぶり、弾んで通常の顔と大きさに戻る", (): void => {
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		const red = boardPlanets()[0];
+		const x = red.x;
+		const y = red.y;
+		client.sendPointDown(x, y, 1);
+		client.sendPointMove(x - 48, y + 92, 1);
+		context.step();
+		expect(red).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
+		client.sendPointUp(x - 48, y + 92, 1);
+		context.step();
+		expect(red.srcY).toBe(red.srcHeight);
+		expect(red.scaleX).toBeGreaterThan(1);
+		expect(red.scaleY).toBeLessThan(1);
+		// 太陽とチーム欄のアイコンは通常顔のままにします。
+		const squinting = visibleEntities(scene).filter(e => (e as g.Sprite).srcY === red.srcHeight);
+		expect(squinting).toEqual([red]);
+		for (let i = 0; i < 5; ++i) context.step();
+		expect(red.scaleY).toBeGreaterThan(red.scaleX);
+		expect(red.srcY).toBe(red.srcHeight);
+		expect(red.y).toBeLessThan(y);
+		for (let i = 0; i < client.game!.fps; ++i) context.step();
+		expect(red).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
 	});
 
 	it("照準待ちの静止盤面を毎フレーム再描画せず、入力すると再び同期する", (): void => {
@@ -125,16 +157,22 @@ describe("PlanetCurling playfield", (): void => {
 		tap(context, client, new LayoutRect(stone.x, stone.y, stone.width, stone.height));
 		const year = texts().find(text => text.indexOf("Year ") === 0);
 		expect(year).toBeDefined();
+		const red = boardPlanets()[0];
+		const squashed = red.scaleY;
+		expect(squashed).toBeLessThan(1);
 		tap(context, client, layout.scoreDetailsButtonRect);
 		expect(texts()).toEqual(expect.arrayContaining(["SCORE DETAILS   /   END 1", "R1", "B3", "EFFECTIVE"]));
 		tap(context, client, layout.trailsButtonRect);
 		for (let frame: number = 0; frame < 10; ++frame) context.step();
 		expect(texts()).toContain(year);
+		expect(red).toMatchObject({srcY: red.srcHeight, scaleY: squashed});
 		tap(context, client, layout.scoreDetailsCloseButtonRect);
 		for (let frame: number = 0; frame < 10; ++frame) context.step();
 		expect(texts()).not.toContain("EFFECTIVE");
 		expect(texts()).toContain("TRAILS  ON");
 		expect(texts().find(text => text.indexOf("Year ") === 0)).not.toBe(year);
+		expect(red.srcY).toBe(red.srcHeight);
+		expect(red.scaleY).toBeGreaterThan(squashed);
 	});
 
 	/** 速度を与えずに手番の惑星をリリースし、物理シミュレーションが終わるまで進めます。 */
@@ -192,5 +230,18 @@ describe("PlanetCurling playfield", (): void => {
 		tap(context, client, layout.rulesCloseButtonRect);
 		expect(texts()).not.toContain(thinking);
 		expect(stoneInputs()).toHaveLength(0);
-	});
+		const blue = boardPlanets().find(planet => planet.srcX === planet.srcWidth)!;
+		expect(blue.srcY).toBe(0);
+		// EASYの候補探索を進めても、予測を見せ終わるまでは目をつぶりません。
+		for (let i = 0; i < 60 && !texts().includes("CPU READY"); ++i) context.step();
+		expect(texts()).toContain("CPU READY");
+		for (let i = 1; i < CpuSettings.PreviewFrames; ++i) context.step();
+		expect(blue).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
+		context.step();
+		expect(blue.srcY).toBe(blue.srcHeight);
+		expect(blue.scaleY).toBeLessThan(1);
+		expect(stoneInputs()).toHaveLength(0);
+		for (let i = 0; i < client.game!.fps; ++i) context.step();
+		expect(blue).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
+	}, 30000);
 });
