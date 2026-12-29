@@ -53,8 +53,8 @@ describe("PlanetCurling playfield", (): void => {
 		const sunY: number = Math.floor(GameBalance.CentralBodyStartYMetres * pixelsPerMetre);
 		const bodies: g.E[] = entities.filter((e): boolean => !!(e as g.Sprite).src && e.anchorX === 0.5 && e.anchorY === 0.5);
 		expect(bodies).toEqual(expect.arrayContaining([
-			expect.objectContaining({x: sunX, y: sunY, width: layout.sunSpriteSize}),
-			expect.objectContaining({x, y, width: layout.stoneSpriteSize})
+			expect.objectContaining({x: sunX, y: sunY, width: layout.sunSpriteSize, srcX: 256, srcY: 0}),
+			expect.objectContaining({x, y, width: layout.stoneSpriteSize, srcX: 0, srcY: 0, srcWidth: 128, srcHeight: 128})
 		]));
 		const target: g.E = entities.filter((e): boolean => (e as g.Label).text === "TARGET")[0];
 		expect((target.parent as g.E).parent).toMatchObject({x: sunX, y: sunY});

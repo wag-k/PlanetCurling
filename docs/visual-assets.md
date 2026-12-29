@@ -1,17 +1,19 @@
 # PlanetCurling の画像素材
 
-内蔵の画像生成ツール（`image_gen`）で個別に制作し、配信用に縮小・圧縮した4点です。ゲームはリポジトリ内のファイルだけを読み込みます。ビルドや実行に画像生成ツールや外部配信サービスは不要です。
+内蔵の画像生成ツール（`image_gen`）で制作・編集し、配信用に縮小・圧縮した4点です。ゲームはリポジトリ内のファイルだけを読み込みます。ビルドや実行に画像生成ツールや外部配信サービスは不要です。
 
 | 用途 | ファイル | `game.json` のID | 寸法（px） | 形式 |
 |---|---|---|---:|---|
 | タイトル背景 | [title-space.jpg](../image/title-space.jpg) | `titleSpace` | 1280×720 | JPEG（品質93） |
 | タイトルロゴ | [title-logo.png](../image/title-logo.png) | `titleLogo` | 560×229 | 透過PNG |
 | 盤面の星雲 | [nebula.jpg](../image/nebula.jpg) | `nebula` | 720×720 | JPEG（品質94） |
-| 赤・青・太陽 | [orbs.png](../image/orbs.png) | `orbs` | 384×128 | 透過PNG、横3コマ |
+| 惑星と太陽 | [orbs.png](../image/orbs.png) | `orbs` | 384×256 | 透過PNG、3列×2段 |
 
 タイトルの左側はメニュー用に暗く保ち、ボタンと難易度の文字は背景に焼き込まず、ゲーム側で描きます。盤面中央も暗く保ち、物理位置に追従するリングや軌跡は描画層に任せます。
 
-惑星の画像は左から赤、青、太陽です。差し替えるときは `src/orb_view.ts` の各コマの中心と切り出し範囲を確認してください。盤面・得点欄・結果・ルールの各画面で同じコマを使います。背景とロゴを含めて差し替える場合は、`game.json` のIDと寸法を保ち、`npm run build` と `npm run export-html` で確認します。
+`orbs.png` は1コマ128×128 pxで、左からRedの黄色い惑星、Blueの水色の惑星、太陽です。上段は通常の顔、下段は投球時に目をぎゅっとつぶった顔です。太陽は上段だけを使います。盤面では惑星の輪郭にチーム色を添え、得点欄・結果・ルールでは通常の顔を使います。
+
+差し替える場合は `src/orb_view.ts` の切り出し範囲と上下のコマの中心を揃え、`game.json` のIDと寸法を保ちます。`npm run build` と `npm run export-html` で確認します。
 
 ## 生成時のプロンプト
 
@@ -49,13 +51,17 @@ Composition: 80 percent negative space, mostly almost-black with a rich midnight
 Constraints: strictly empty space backdrop with NO planets, no rings, no moon, no sun, no orbits, no grid, no lens flares, no spaceships, no text, characters, UI, logos, borders or watermarks.
 ```
 
-### 赤・青・太陽
+### 惑星と太陽（背景透過と投球時の表情）
+
+[planet1.PNG](../image/planet1.PNG)、[planet2.PNG](../image/planet2.PNG)、[sun.PNG](../image/sun.PNG) の順に元絵を渡し、青い背景と軌道線を除いて表情差分を作成しました。元ファイルはそのまま保存し、透過した各コマの中心とサイズを揃えて配信用シートにまとめています。
 
 ```text
-Use case: stylized-concept
-Asset type: one production sprite sheet on genuine transparency for a colorful orbital curling arcade game.
-Primary request: horizontal row of THREE SEPARATE fully visible, beautiful compact circular planet icons. Each orb of identical size, symmetric perfectly round, rendered as a stylish miniature cel-shaded 3D sphere, painted marbled swirls, richly shaded lower right, one sparkling white glint on upper left, bright thin inner rim. Designed to be very clear at tiny size.
-Left to right: 1 a vivid scarlet red planet with one coral-red curving cloud band, 2 a bright sapphire blue planet with one cyan curving cloud band, 3 a brilliant orange and sunny yellow star in the shape of an orb with a short fiery corona, keeping a round silhouette. One of each, only three!
-Composition: canvas of 3:1 aspect ratio, arranged in a single line, like a grid of three equal square cells with invisible boundaries. Their centers at x = one sixth, one half, five sixths, same exact y on horizontal midline. Each sphere diameter about 80% of height. Completely isolated, generous transparent padding and clear gaps all around. Nothing touches frame or each other.
-Style: bold clean shapes, charming polished Japanese arcade game detail with high contrast and solid color, no hard black outlines. A premium miniature, not busy. No faces, letters, icons on the spheres, text, stars in background, frames, dividers, cast shadows, rings, trails or moons. Transparent background with alpha channel.
+Use case: background-extraction
+Asset type: one 3-column by 2-row character animation sprite sheet on genuinely transparent alpha. Wide landscape, ratio 3:2.
+Input images: Image 1 is the original yellow planet to cut out; Image 2 is the original sky-blue planet to cut out; Image 3 is the original little smiling sun to cut out. All three are edit targets.
+Primary request: remove the slate blue square backgrounds and the stray white orbital lines around these very cute handmade characters. Extract the three original drawings intact onto the TOP row, in order. Repeat the very same characters below, in exact registration and the same size, but on the BOTTOM ROW ONLY squeeze the two planets' eyes very tightly shut in an adorable expression of effort on takeoff, like > <. Those are two bold black inward-pointing angle shapes for eyes; definitely not a wink, no pupils. Preserve the smiling mouths. Keep the third character, the sun, with the same happy face as before.
+Top left: bright yellow round planet, playful little short black angled eyebrows above two dot eyes and a little tilted smile, face off center toward upper right as in Image 1. Top middle: light sky-blue planet with gentle closed U-shaped eyes and a serene, tilted smile like Image 2. Top right: warm apricot-orange sun with a scalloped golden yellow corona, two tiny dot eyes and little smile high up as in Image 3. Use the original facial features, positions and colors, smooth dark nearly-black outlines and slightly bold legible ink for tiny scale.
+Style: preserve the sweet simple doodle faces, shape, flat solid fill colors, slightly tilted expressions and hand drawn black line quality of the originals. NO shading, no modeled surfaces. Do not redesign or add embellishments. The only animation change from row to row is the sharply pinched tightly closed eyes of the yellow and blue planets. Bottom left and bottom middle BOTH have very clear > < eyes.
+Framing: SIX isolated round sprites spaced evenly in a regular invisible 3x2 grid of equal square cells. Each character centered in its individual cell, same diameter occupying about 84% of the cell width. Clear transparent gap between all orbs. Full uncropped silhouettes. Each body's fill must be fully opaque, with transparency outside the silhouettes only.
+Avoid: absolutely no background, checkerboard, stars, orbit lines, rectangles, text, other objects, frames, seams, streaks, shadows, outer white stroke, highlights, pink cheeks, tongues, limbs, accessories, surrounding particles or extra details.
 ```

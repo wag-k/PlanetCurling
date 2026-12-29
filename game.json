@@ -36,7 +36,7 @@
 		"orbs": {
 			"type": "image",
 			"width": 384,
-			"height": 128,
+			"height": 256,
 			"path": "image/orbs.png"
 		},
 		"nebula": {
