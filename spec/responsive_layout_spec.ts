@@ -106,6 +106,9 @@ describe("ResponsiveLayout", (): void => {
 		expect(layout.hudRect.contains(layout.trailsButtonRect)).toBe(true);
 		expect(layout.hudRect.contains(layout.scoreDetailsButtonRect)).toBe(true);
 		expect(layout.hudRect.contains(layout.rulesButtonRect)).toBe(true);
+		expect(layout.boardRect.contains(layout.boardLogoRect)).toBe(true);
+		expect(layout.boardRect.contains(layout.legendRect)).toBe(true);
+		expect(layout.legendRect.y).toBeGreaterThan(layout.boardLogoRect.bottom);
 		expect(layout.boardRect.contains(layout.resultOverlayRect)).toBe(true);
 		expect(layout.resultOverlayRect.contains(layout.rematchButtonRect)).toBe(true);
 		expect(layout.resultOverlayRect.contains(layout.changeModeButtonRect)).toBe(true);
@@ -119,6 +122,12 @@ describe("ResponsiveLayout", (): void => {
 		expect(layout.modeSelectionOverlayRect.contains(layout.howToPlayButtonRect)).toBe(true);
 		expect(layout.screenRect.contains(layout.rulesOverlayRect)).toBe(true);
 		expect(layout.rulesOverlayRect.contains(layout.rulesContentRect)).toBe(true);
+		expect(layout.rulesContentRect.contains(layout.rulesTextRect)).toBe(true);
+		expect(layout.rulesContentRect.contains(layout.rulesFigureRect)).toBe(true);
+		expect(layout.rulesTextRect.right).toBeLessThan(layout.rulesFigureRect.x);
+		expect(layout.rulesCloseButtonRect.bottom).toBeLessThan(layout.rulesContentRect.y);
+		expect(layout.rulesContentRect.bottom).toBeLessThan(layout.rulesPreviousButtonRect.y);
+		expect(layout.rulesContentRect.bottom).toBeLessThan(layout.rulesNextButtonRect.y);
 		expect(layout.rulesOverlayRect.contains(layout.rulesCloseButtonRect)).toBe(true);
 		expect(layout.rulesOverlayRect.contains(layout.rulesPreviousButtonRect)).toBe(true);
 		expect(layout.rulesOverlayRect.contains(layout.rulesNextButtonRect)).toBe(true);

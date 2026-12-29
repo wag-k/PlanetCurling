@@ -92,8 +92,8 @@ function main(_param) {
             universe.newGame();
             rebuildPlanetViews();
         });
-        var rulesOverlay = new rules_overlay_view_1.RulesOverlayView(scene, font, layout, rulesState);
-        var scoreDetailsOverlay = new score_details_view_1.ScoreDetailsOverlayView(scene, font, layout, matchController);
+        var rulesOverlay = new rules_overlay_view_1.RulesOverlayView(scene, font, bold, layout, rulesState);
+        var scoreDetailsOverlay = new score_details_view_1.ScoreDetailsOverlayView(scene, font, bold, layout, matchController);
         var orientationNotice = new game_hud_view_1.OrientationNoticeView(scene, bold, layout);
         var rulesGate = new rules_state_1.RulesInteractionGate(new rules_state_1.ModalVisibilityGroup([
             rulesOverlay,

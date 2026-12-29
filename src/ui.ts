@@ -1,4 +1,4 @@
-import {LayoutRect} from "./responsive_layout";
+import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
 
 /** タイトル・対戦・ルールで共用する文字色と背景色です。 */
 export const palette = {
@@ -57,6 +57,14 @@ export function line(r: g.Renderer, x: number, y: number, x2: number, y2: number
 	r.restore();
 }
 
+/** 照準と投球説明に共通の予測終点を、中抜きの菱形で示します。半径は論理pxです。 */
+export function predictionEnd(r: g.Renderer, x: number, y: number, radius: number): void {
+	line(r, x, y - radius, x + radius, y, 3, palette.white);
+	line(r, x + radius, y, x, y + radius, 3, palette.white);
+	line(r, x, y + radius, x - radius, y, 3, palette.white);
+	line(r, x - radius, y, x, y - radius, 3, palette.white);
+}
+
 /** 角を落とした面を描きます。描画キャッシュ内でのみ使い、毎フレームの走査を避けます。 */
 function plate(r: g.Renderer, x: number, y: number, width: number, height: number, cut: number, color: string): void {
 	r.fillRect(x, y + cut, width, height - cut * 2, color);
@@ -91,6 +99,26 @@ export class Panel extends g.CacheableE {
 
 /** 選択・開始・通常操作を色と記号の両方で伝えるボタンの表現です。 */
 type ButtonStyle = "normal" | "primary" | "selected" | "disabled";
+
+/** ルール・得点詳細に共通の全画面入力ガード、見出し、閉じる操作です。 */
+export class ModalFrame {
+	/** 内容と操作の親です。 */
+	readonly root: g.E;
+	/** 表示ページやEndに応じて変わる表題です。 */
+	readonly title: g.Label;
+
+	/** 画面外周までタップを遮り、背面のHUDを誤操作しないようにします。 */
+	constructor(scene: g.Scene, bold: g.Font, layout: ResponsiveLayout, box: LayoutRect, close: LayoutRect, onClose: () => void) {
+		const root = this.root = new g.E({scene, parent: scene, width: layout.logicalWidth, height: layout.logicalHeight, touchable: true});
+		new g.FilledRect({scene, parent: root, width: root.width, height: root.height, cssColor: "#01051c", opacity: 0.86});
+		new Panel(root, box, palette.space);
+		new g.FilledRect({scene, parent: root, x: box.x + 32, y: box.y + 30, height: 40, width: 6, cssColor: palette.gold});
+		const heading: LayoutRect = box.area(56, 12, close.x - box.x - 80, 72);
+		this.title = label(root, bold, heading, "", layout.rulesTitleFontSize, palette.white, "left");
+		new ActionButton(root, bold, close, "CLOSE", layout.buttonFontSize).onPointDown.add(onClose);
+		root.hide();
+	}
+}
 
 /** 文字・装飾をまとめ、矩形全体が一つのタッチ対象になる操作要素です。 */
 export class ActionButton extends Panel {

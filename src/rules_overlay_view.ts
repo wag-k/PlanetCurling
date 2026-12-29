@@ -1,241 +1,211 @@
+import {Player} from "./match_controller";
+import {orb} from "./orb_view";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
-import {RuleLine, RuleLineStyle, RuleSection} from "./rules_content";
+import {RuleLine, RuleLineStyle, RulePage, RuleSection} from "./rules_content";
 import {RulesOverlayState} from "./rules_state";
+import {Setting} from "./setting";
+import {ActionButton, label, line, ModalFrame, palette, Panel, predictionEnd, setLabel} from "./ui";
 
-/** Mode SelectionとGame HUDが共有する複数ページのAkashic Rules Overlayです。 */
-export class RulesOverlayView {
-	/** 全画面背景を含み、背面へpoint eventを通さない最前面rootです。 */
-	readonly entity: g.E;
-	/** CLOSE操作へ使う大型touch targetです。 */
-	readonly closeButton: g.FilledRect;
-	/** 前page操作へ使う大型touch targetです。 */
-	readonly previousButton: g.FilledRect;
-	/** 次page操作へ使う大型touch targetです。 */
-	readonly nextButton: g.FilledRect;
-	/** 描画とApplication pauseが共有するoverlay/page状態です。 */
-	readonly state: RulesOverlayState;
-	/** Rules用の矩形・font基準です。 */
-	private readonly layout: ResponsiveLayout;
-	/** Page titleを表示するlabelです。 */
-	private readonly titleLabel: g.Label;
-	/** `1 / 4`形式の現在page labelです。 */
-	private readonly pageIndicatorLabel: g.Label;
-	/** PREV buttonのlabelです。 */
-	private readonly previousLabel: g.Label;
-	/** NEXT buttonのlabelです。 */
-	private readonly nextLabel: g.Label;
-	/** Page切替時に再利用する本文label poolです。 */
-	private readonly contentLabels: g.Label[] = [];
-
-	/** 一度だけ生成したoverlayへ、Viewから分離済みのRules dataを描画します。 */
-	constructor(scene: g.Scene, font: g.Font, layout: ResponsiveLayout, state: RulesOverlayState) {
-		this.layout = layout;
-		this.state = state;
-		this.entity = new g.E({scene: scene, width: layout.logicalWidth, height: layout.logicalHeight});
-		scene.append(this.entity);
-		this.entity.append(new g.FilledRect({
-			scene: scene,
-			cssColor: "#01050a",
-			opacity: 0.94,
-			x: 0,
-			y: 0,
-			width: layout.logicalWidth,
-			height: layout.logicalHeight,
-			touchable: true
-		}));
-		this.entity.append(new g.FilledRect({
-			scene: scene,
-			cssColor: "#0b2033",
-			x: layout.rulesOverlayRect.x,
-			y: layout.rulesOverlayRect.y,
-			width: layout.rulesOverlayRect.width,
-			height: layout.rulesOverlayRect.height
-		}));
-		this.entity.append(new g.FilledRect({
-			scene: scene,
-			cssColor: "#102b42",
-			x: layout.rulesContentRect.x,
-			y: layout.rulesContentRect.y,
-			width: layout.rulesContentRect.width,
-			height: layout.rulesContentRect.height
-		}));
-		this.titleLabel = this.addLabel(
-			scene,
-			font,
-			"",
-			layout.rulesTitleFontSize,
-			layout.rulesOverlayRect.x + 40,
-			layout.rulesOverlayRect.y + 24,
-			"#ffffff"
-		);
-		this.closeButton = this.addButton(scene, font, layout.rulesCloseButtonRect, "CLOSE", "#69404a").button;
-		const previous = this.addButton(scene, font, layout.rulesPreviousButtonRect, "< PREV", "#34516d");
-		this.previousButton = previous.button;
-		this.previousLabel = previous.label;
-		const next = this.addButton(scene, font, layout.rulesNextButtonRect, "NEXT >", "#34516d");
-		this.nextButton = next.button;
-		this.nextLabel = next.label;
-		this.pageIndicatorLabel = this.addLabel(
-			scene,
-			font,
-			"",
-			layout.rulesHeadingFontSize,
-			layout.rulesPageIndicatorRect.x + 53,
-			layout.rulesPageIndicatorRect.y + 8,
-			"#b3e5fc"
-		);
-		for (let index: number = 0; index < 28; index += 1) {
-			const label: g.Label = this.addLabel(scene, font, "", layout.rulesBodyFontSize, 0, 0, "#ffffff");
-			label.hide();
-			this.contentLabels.push(label);
-		}
-		this.closeButton.onPointDown.add((): void => this.close());
-		this.previousButton.onPointDown.add((): void => {
-			this.state.movePrevious();
-			this.renderCurrentPage();
-		});
-		this.nextButton.onPointDown.add((): void => {
-			this.state.moveNext();
-			this.renderCurrentPage();
-		});
-		this.entity.hide();
+/** 引っ張る方向と発射方向を示す模式図です。実機の予測や物理演算を呼びません。 */
+class LaunchDiagram extends g.CacheableE {
+	/** 同じ盤面用アセットをサンプルの投球にも使います。 */
+	constructor(parent: g.E, rect: LayoutRect, bold: g.Font, size: number) {
+		super({scene: parent.scene, parent, x: rect.x, y: rect.y, width: rect.width, height: rect.height});
+		const half: number = rect.width / 2;
+		orb(this, 72, Player.Red, half, rect.height / 2);
+		const captions = new LayoutRect(0, rect.height / 2 + 24, half - 64, 40);
+		label(this, bold, captions, "PULL", size, palette.muted);
+		label(this, bold, captions.area(half + 64, 0, captions.width, captions.height), "LAUNCH", size, palette.gold);
 	}
 
-	/** Rules表示中でgame updateと背面入力を止める場合はtrueです。 */
+	/** 左へドラッグすると右へ飛ぶ関係を、矢印と予測点で示します。 */
+	renderCache(r: g.Renderer): void {
+		const x: number = this.width / 2;
+		const y: number = this.height / 2;
+		[-1, 1].forEach((dir: number): void => {
+			const color: string = dir < 0 ? palette.muted : palette.gold;
+			const tip: number = x + dir * (x - 38);
+			line(r, x + dir * 40, y, tip, y, 6, color);
+			line(r, tip, y + 2, tip - dir * 18, y - 14, 6, color);
+			line(r, tip, y - 2, tip - dir * 18, y + 14, 6, color);
+		});
+		const end: number = 11;
+		for (let i: number = 1; i < end; ++i) {
+			r.fillRect(x + i * 18 - 3, y - i * i * 0.65 - 3, 6, 6, palette.red);
+		}
+		predictionEnd(r, x + end * 18, y - end * end * 0.65, 9);
+	}
+}
+
+/** 起動時と試合中で同じ本文と図を使い、ページ単位で切り替えるルール画面です。 */
+export class RulesOverlayView {
+	/** 進行停止とページ境界を管理する既存の状態です。 */
+	private readonly state: RulesOverlayState;
+	/** 全面マスクと共通の閉じるボタンです。 */
+	private readonly frame: ModalFrame;
+	/** 前ページのボタンです。 */
+	private readonly previous: ActionButton;
+	/** 次ページのボタンです。 */
+	private readonly next: ActionButton;
+	/** 現在ページを示す表示です。 */
+	private readonly page: g.Label;
+	/** 開いたページだけ生成し、以後の再表示では再利用します。 */
+	private readonly pages: g.E[] = [];
+	/** 全画面共通の本文書体です。 */
+	private readonly font: g.Font;
+	/** 図解と見出し用の書体です。 */
+	private readonly bold: g.Font;
+	/** 本文と図解の領域です。 */
+	private readonly layout: ResponsiveLayout;
+
+	/** モーダルを閉じたときに背面へタップが漏れないよう、操作を枠内にまとめます。 */
+	constructor(scene: g.Scene, font: g.Font, bold: g.Font, layout: ResponsiveLayout, state: RulesOverlayState) {
+		this.layout = layout;
+		this.font = font;
+		this.bold = bold;
+		this.state = state;
+		this.frame = new ModalFrame(scene, bold, layout, layout.rulesOverlayRect, layout.rulesCloseButtonRect, (): void => this.close());
+		const root = this.frame.root;
+		this.previous = new ActionButton(root, bold, layout.rulesPreviousButtonRect, "PREV", layout.buttonFontSize);
+		this.next = new ActionButton(root, bold, layout.rulesNextButtonRect, "NEXT", layout.buttonFontSize);
+		this.page = label(root, bold, layout.rulesPageIndicatorRect, "", layout.rulesHeadingFontSize, palette.muted);
+		this.previous.onPointDown.add((): void => {
+			state.movePrevious();
+			this.renderPage();
+		});
+		this.next.onPointDown.add((): void => {
+			state.moveNext();
+			this.renderPage();
+		});
+	}
+
+	/** 表示中はアプリ側で試合とCPUの更新を停止します。 */
 	get isVisible(): boolean {
 		return this.state.isVisible;
 	}
 
-	/** 1ページ目を描画してoverlayを最前面表示します。 */
+	/** どちらの入口からも先頭のページを表示します。 */
 	show(): void {
 		this.state.show();
-		this.renderCurrentPage();
-		this.entity.show();
+		this.renderPage();
+		this.frame.root.show();
 	}
 
-	/** overlayを非表示にして、同じgame/CPU stateから再開可能にします。 */
+	/** 台紙ごと閉じ、ゲーム画面へ操作を戻します。 */
 	close(): void {
 		this.state.close();
-		this.entity.hide();
+		this.frame.root.hide();
 	}
 
-	/** 現在page dataをlabel poolへ反映し、navigationの境界状態も更新します。 */
-	private renderCurrentPage(): void {
-		this.contentLabels.forEach((label: g.Label): void => label.hide());
-		this.titleLabel.text = "PLANET CURLING  —  " + this.state.currentPage.title;
-		this.titleLabel.invalidate();
-		this.pageIndicatorLabel.text = this.state.pageIndicator;
-		this.pageIndicatorLabel.invalidate();
-		let labelIndex: number = 0;
-		let y: number = this.layout.rulesContentRect.y + 12;
-		this.state.currentPage.sections.forEach((section: RuleSection): void => {
-			labelIndex = this.renderLabel(
-				labelIndex,
-				section.title,
-				this.layout.rulesHeadingFontSize,
-				this.layout.rulesContentRect.x + 22,
-				y,
-				"#80d8ff"
-			);
-			y += this.layout.rulesHeadingFontSize + 4;
-			section.lines.forEach((line: RuleLine): void => {
-				const detail: boolean = line.style === RuleLineStyle.Detail;
-				const fontSize: number = detail ? this.layout.rulesDetailFontSize : this.layout.rulesBodyFontSize;
-				const color: string = line.style === RuleLineStyle.Emphasis
-					? "#ffd180"
-					: detail ? "#b0bec5" : "#ffffff";
-				labelIndex = this.renderLabel(
-					labelIndex,
-					line.text,
-					fontSize,
-					this.layout.rulesContentRect.x + 38,
-					y,
-					color
-				);
-				y += fontSize + 4;
+	/** 本文・ヘッダー・操作可否を同時に切り替えます。 */
+	private renderPage(): void {
+		const state: RulesOverlayState = this.state;
+		const index: number = state.pageIndex;
+		if (!this.pages[index]) this.pages[index] = this.createPage(state.currentPage, index);
+		this.pages.forEach((entity: g.E, i: number): void => {
+			if (i === index) entity.show();
+			else entity.hide();
+		});
+		setLabel(this.frame.title, state.currentPage.title);
+		setLabel(this.page, state.pageIndicator);
+		this.previous.setStyle(state.canMovePrevious ? "normal" : "disabled");
+		this.next.setStyle(state.canMoveNext ? "primary" : "disabled");
+	}
+
+	/** 説明が長いページは小見出し単位で右段へ送り、ボタンとの重なりを防ぎます。 */
+	private createPage(page: RulePage, index: number): g.E {
+		const parent = this.frame.root;
+		const root = new g.E({scene: parent.scene, parent});
+		const left: LayoutRect = this.layout.rulesTextRect;
+		const right: LayoutRect = this.layout.rulesFigureRect;
+		new Panel(root, right, palette.panel);
+		const inside: LayoutRect = right.row(18, right.height - 36, 22);
+		if (index === 0) {
+			this.sections(root, left, page.sections);
+			this.drawOrder(root, inside);
+		} else if (index === 1) {
+			this.sections(root, left, page.sections.slice(0, 3));
+			this.sections(root, inside, page.sections.slice(3));
+		} else if (index === 2) {
+			this.sections(root, left, page.sections.slice(0, 2));
+			new LaunchDiagram(root, inside.row(0, 182), this.bold, this.layout.rulesBodyFontSize);
+			this.sections(root, inside.row(196, inside.height - 196), page.sections.slice(2));
+		} else {
+			this.sections(root, left, page.sections.slice(0, 3));
+			orb(root, 90, Player.Red, inside.x + 88, inside.y + 96);
+			orb(root, 90, Player.Blue, inside.right - 88, inside.y + 96);
+			label(root, this.bold, inside.row(62, 64), "VS", this.layout.rulesTitleFontSize, palette.gold);
+			this.sections(root, inside.row(200, inside.height - 200), page.sections.slice(3));
+		}
+		return root;
+	}
+
+	/** エンドごとの交互の投球順を、色と文字で読み取れるようにします。 */
+	private drawOrder(root: g.E, area: LayoutRect): void {
+		const count: number = Setting.ShotsPerPlayerPerEnd * 2;
+		const column: number = area.width / count;
+		label(root, this.bold, area.row(6, 42), "THROW ORDER", this.layout.rulesHeadingFontSize, palette.ice);
+		[Player.Red, Player.Blue].forEach((first: Player, index: number): void => {
+			const row: LayoutRect = area.row(68 + index * 192, 164);
+			label(root, this.bold, row.row(0, 42), "END " + (index + 1), this.layout.rulesBodyFontSize, palette.gold);
+			for (let i: number = 0; i < count; ++i) {
+				const red: boolean = (i % 2 === 0) === (first === Player.Red);
+				const x: number = Math.round(column * i);
+				orb(root, 58, red ? Player.Red : Player.Blue, row.x + x + column / 2, row.y + 85);
+				const name: string = (red ? "R" : "B") + (Math.floor(i / 2) + 1);
+				label(root, this.bold, row.area(x, 118, column, 34), name, this.layout.rulesBodyFontSize, red ? palette.red : palette.blue);
+			}
+		});
+	}
+
+	/** 列幅を超える説明を単語境界で折り返し、見出し込みの行数に合わせて縦の間隔を調整します。 */
+	private sections(root: g.E, rect: LayoutRect, sections: RuleSection[]): void {
+		const rows: RuleLine[][] = sections.map((section: RuleSection): RuleLine[] => {
+			const result: RuleLine[] = [];
+			section.lines.forEach((part: RuleLine): void => {
+				const size: number = part.style === RuleLineStyle.Detail ? this.layout.rulesDetailFontSize : this.layout.rulesBodyFontSize;
+				// 末尾の1語だけが次行に残らないよう、必要な行数で文字幅を均等に分けます。
+				const width: number = this.font.measureText(part.text).width * size / this.font.size;
+				const limit: number = rect.width * 1.04;
+				const count: number = Math.max(1, Math.ceil(width / limit));
+				if (count === 1) {
+					result.push(part);
+					return;
+				}
+				const target: number = width / count;
+				let remaining: number = count;
+				let text: string = "";
+				part.text.split(" ").forEach((word: string): void => {
+					const full: string = text ? text + " " + word : word;
+					const before: number = this.font.measureText(text).width * size / this.font.size;
+					const after: number = this.font.measureText(full).width * size / this.font.size;
+					if (text && (after > limit || (remaining > 1 && (before + after) / 2 > target))) {
+						result.push(new RuleLine(text, part.style));
+						--remaining;
+						text = word;
+					} else {
+						text = full;
+					}
+				});
+				result.push(new RuleLine(text, part.style));
 			});
-			y += 5;
+			return result;
 		});
-		this.updateNavigationAppearance();
-	}
-
-	/** label poolの1要素へtext/style/positionを設定して次indexを返します。 */
-	private renderLabel(index: number, text: string, fontSize: number, x: number, y: number, color: string): number {
-		if (index >= this.contentLabels.length) throw new Error("rules page exceeds the reusable label pool.");
-		const label: g.Label = this.contentLabels[index];
-		label.text = text;
-		label.fontSize = fontSize;
-		label.textColor = color;
-		label.x = x;
-		label.y = y;
-		label.invalidate();
-		label.modified();
-		label.show();
-		return index + 1;
-	}
-
-	/** Page境界のbutton色とlabel opacityを更新し、範囲外操作が無効であることを示します。 */
-	private updateNavigationAppearance(): void {
-		this.previousButton.cssColor = this.state.canMovePrevious ? "#34516d" : "#202c38";
-		this.nextButton.cssColor = this.state.canMoveNext ? "#34516d" : "#202c38";
-		this.previousLabel.opacity = this.state.canMovePrevious ? 1 : 0.45;
-		this.nextLabel.opacity = this.state.canMoveNext ? 1 : 0.45;
-		this.previousButton.modified();
-		this.nextButton.modified();
-		this.previousLabel.modified();
-		this.nextLabel.modified();
-	}
-
-	/** Rules root内へ単一行labelを追加して返します。 */
-	private addLabel(
-		scene: g.Scene,
-		font: g.Font,
-		text: string,
-		fontSize: number,
-		x: number,
-		y: number,
-		color: string
-	): g.Label {
-		return new g.Label({
-			scene: scene,
-			parent: this.entity,
-			font: font,
-			text: text,
-			fontSize: fontSize,
-			x: x,
-			y: y,
-			textColor: color
+		const count: number = rows.reduce((sum, lines): number => sum + 1 + lines.length, 0);
+		const gap: number = 16;
+		const step: number = Math.min(40, Math.floor((rect.height - gap * (sections.length - 1)) / count));
+		let y: number = 0;
+		sections.forEach((section: RuleSection, i: number): void => {
+			label(root, this.bold, rect.row(y, step), section.title, this.layout.rulesHeadingFontSize, palette.ice, "left");
+			y += step;
+			rows[i].forEach((part: RuleLine): void => {
+				const detail: boolean = part.style === RuleLineStyle.Detail;
+				const size: number = detail ? this.layout.rulesDetailFontSize : this.layout.rulesBodyFontSize;
+				const color: string = part.style === RuleLineStyle.Emphasis ? palette.gold : palette.white;
+				label(root, this.font, rect.row(y, step), part.text, Math.min(size, step - 2), color, "left");
+				y += step;
+			});
+			y += gap;
 		});
-	}
-
-	/** 大型touch targetと中央寄せlabelをRules rootへ追加します。 */
-	private addButton(
-		scene: g.Scene,
-		font: g.Font,
-		rect: LayoutRect,
-		text: string,
-		color: string
-	): {button: g.FilledRect; label: g.Label} {
-		const button: g.FilledRect = new g.FilledRect({
-			scene: scene,
-			parent: this.entity,
-			cssColor: color,
-			x: rect.x,
-			y: rect.y,
-			width: rect.width,
-			height: rect.height,
-			touchable: true
-		});
-		const fontSize: number = this.layout.buttonFontSize;
-		const label: g.Label = this.addLabel(
-			scene,
-			font,
-			text,
-			fontSize,
-			rect.x + (rect.width - text.length * fontSize * 0.58) / 2,
-			rect.y + (rect.height - fontSize) / 2,
-			"#ffffff"
-		);
-		return {button: button, label: label};
 	}
 }

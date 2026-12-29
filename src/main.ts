@@ -123,9 +123,9 @@ function main(_param: g.GameMainParameterObject): void {
 				rebuildPlanetViews();
 			}
 		);
-		const rulesOverlay: RulesOverlayView = new RulesOverlayView(scene, font, layout, rulesState);
+		const rulesOverlay: RulesOverlayView = new RulesOverlayView(scene, font, bold, layout, rulesState);
 		const scoreDetailsOverlay: ScoreDetailsOverlayView = new ScoreDetailsOverlayView(
-			scene, font, layout, matchController
+			scene, font, bold, layout, matchController
 		);
 		const orientationNotice: OrientationNoticeView = new OrientationNoticeView(scene, bold, layout);
 		const rulesGate: RulesInteractionGate = new RulesInteractionGate(new ModalVisibilityGroup([

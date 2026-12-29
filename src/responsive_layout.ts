@@ -147,6 +147,10 @@ export class ResponsiveLayout {
 	readonly rulesOverlayRect: LayoutRect;
 	/** Rules本文を配置するpanel内領域です。 */
 	readonly rulesContentRect: LayoutRect;
+	/** 基本説明を表示する左段です。 */
+	readonly rulesTextRect: LayoutRect;
+	/** 右段の図解または得点計算の補足欄です。 */
+	readonly rulesFigureRect: LayoutRect;
 	/** Rules Overlayを閉じるタッチ領域です。 */
 	readonly rulesCloseButtonRect: LayoutRect;
 	/** Rulesの前pageへ戻るタッチ領域です。 */
@@ -275,45 +279,31 @@ export class ResponsiveLayout {
 		this.vsCpuButtonRect = menu.row(366, 88);
 		this.localTwoPlayerButtonRect = menu.row(478, 78);
 		this.howToPlayButtonRect = menu.row(578, 72);
-		this.rulesOverlayRect = new LayoutRect(70, 18, logicalWidth - 140, logicalHeight - 36);
-		this.rulesContentRect = new LayoutRect(
-			this.rulesOverlayRect.x + 40,
-			this.rulesOverlayRect.y + 68,
-			this.rulesOverlayRect.width - 80,
-			this.rulesOverlayRect.height - 176
-		);
-		this.rulesCloseButtonRect = new LayoutRect(this.rulesOverlayRect.right - 160, this.rulesOverlayRect.y + 18, 130, 64);
-		this.rulesPreviousButtonRect = new LayoutRect(this.rulesOverlayRect.x + 40, this.rulesOverlayRect.bottom - 82, 180, 64);
-		this.rulesNextButtonRect = new LayoutRect(this.rulesOverlayRect.x + 450, this.rulesOverlayRect.bottom - 82, 180, 64);
-		this.rulesPageIndicatorRect = new LayoutRect(
-			this.rulesOverlayRect.x + 255,
-			this.rulesOverlayRect.bottom - 68,
-			180,
-			44
-		);
-		this.scoreDetailsOverlayRect = new LayoutRect(70, 18, logicalWidth - 140, logicalHeight - 36);
-		this.scoreDetailsTableRect = new LayoutRect(
-			this.scoreDetailsOverlayRect.x + 40,
-			this.scoreDetailsOverlayRect.y + 100,
-			this.scoreDetailsOverlayRect.width - 80,
-			this.scoreDetailsOverlayRect.height - 210
-		);
-		this.scoreDetailsCloseButtonRect = new LayoutRect(
-			this.scoreDetailsOverlayRect.right - 160,
-			this.scoreDetailsOverlayRect.y + 18,
-			130,
-			64
-		);
+		const modal = new LayoutRect(32, 16, logicalWidth - 64, logicalHeight - 32);
+		this.rulesOverlayRect = modal;
+		this.rulesContentRect = modal.row(100, modal.height - 202, 32);
+		const content: LayoutRect = this.rulesContentRect;
+		const firstWidth: number = Math.floor(content.width * 0.55);
+		this.rulesTextRect = content.area(0, 0, firstWidth, content.height);
+		this.rulesFigureRect = content.area(firstWidth + 24, 0, content.width - firstWidth - 24, content.height);
+		this.rulesCloseButtonRect = modal.area(modal.width - 180, 14, 148, 70);
+		const navY: number = modal.height - 86;
+		this.rulesPreviousButtonRect = modal.area(32, navY, 204, 70);
+		this.rulesNextButtonRect = modal.area(modal.width - 236, navY, 204, 70);
+		this.rulesPageIndicatorRect = modal.area(modal.width / 2 - 100, navY, 200, 70);
+		this.scoreDetailsOverlayRect = modal;
+		this.scoreDetailsTableRect = modal.row(102, 434, 32);
+		this.scoreDetailsCloseButtonRect = this.rulesCloseButtonRect;
 		this.turnOverlayRect = this.boardRect.area(224, 16, 272, 48);
 		this.scoreFontSize = compact ? 50 : 48;
 		this.turnFontSize = compact ? 30 : 28;
 		this.bodyFontSize = compact ? 25 : 23;
 		this.statusFontSize = compact ? 23 : 21;
 		this.buttonFontSize = compact ? 25 : 23;
-		this.rulesTitleFontSize = compact ? 32 : 30;
-		this.rulesHeadingFontSize = compact ? 23 : 22;
-		this.rulesBodyFontSize = compact ? 21 : 20;
-		this.rulesDetailFontSize = compact ? 18 : 17;
+		this.rulesTitleFontSize = compact ? 38 : 36;
+		this.rulesHeadingFontSize = compact ? 25 : 24;
+		this.rulesBodyFontSize = compact ? 24 : 22;
+		this.rulesDetailFontSize = compact ? 22 : 20;
 		this.stoneTouchTargetSize = compact ? 128 : 112;
 		this.stoneSpriteSize = compact ? 48 : 42;
 		this.sunSpriteSize = compact ? 60 : 56;

@@ -74,6 +74,47 @@ describe("PlanetCurling playfield", (): void => {
 		return visibleEntities(scene).map((node: g.E): string => (node as g.Label).text).filter(Boolean);
 	}
 
+	it("タイトルのルール4ページを移動し、閉じるまで背面の対戦を開始しない", (): void => {
+		tap(context, client, layout.howToPlayButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["MATCH FORMAT", "THROW ORDER", "1 / 4"]));
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		tap(context, client, layout.rulesPreviousButtonRect);
+		expect(texts()).toContain("1 / 4");
+		tap(context, client, layout.rulesNextButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["GOAL & SCORE", "2 / 4"]));
+		expect(texts()).not.toContain("THROW ORDER");
+		tap(context, client, layout.rulesNextButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["PULL", "LAUNCH", "3 / 4"]));
+		tap(context, client, layout.rulesNextButtonRect);
+		tap(context, client, layout.rulesNextButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["COLLISIONS & TACTICS", "4 / 4"]));
+		tap(context, client, layout.rulesPreviousButtonRect);
+		expect(texts()).toContain("3 / 4");
+		tap(context, client, layout.rulesCloseButtonRect);
+		expect(texts()).not.toContain("3 / 4");
+		expect(stoneInputs()).toHaveLength(0);
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		expect(stoneInputs()).toHaveLength(1);
+	});
+
+	it("投球中に得点表を開くと年数・背面操作を停止し、閉じると再開する", (): void => {
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		const stone: g.E = stoneInputs()[0];
+		tap(context, client, new LayoutRect(stone.x, stone.y, stone.width, stone.height));
+		const year = texts().find(text => text.indexOf("Year ") === 0);
+		expect(year).toBeDefined();
+		tap(context, client, layout.scoreDetailsButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["SCORE DETAILS   /   END 1", "R1", "B3", "EFFECTIVE"]));
+		tap(context, client, layout.trailsButtonRect);
+		for (let frame: number = 0; frame < 10; ++frame) context.step();
+		expect(texts()).toContain(year);
+		tap(context, client, layout.scoreDetailsCloseButtonRect);
+		for (let frame: number = 0; frame < 10; ++frame) context.step();
+		expect(texts()).not.toContain("EFFECTIVE");
+		expect(texts()).toContain("TRAILS  ON");
+		expect(texts().find(text => text.indexOf("Year ") === 0)).not.toBe(year);
+	});
+
 	/** 速度を与えずに手番の惑星をリリースし、物理シミュレーションが終わるまで進めます。 */
 	function playEnd(): void {
 		const shotFrames: number = Math.ceil(Setting.SimulationDurationPerShotSeconds
@@ -119,6 +160,13 @@ describe("PlanetCurling playfield", (): void => {
 		const frames = Math.ceil(Setting.SimulationDurationPerShotSeconds / Setting.SimulationSecondsPerSecond * client.game!.fps);
 		for (let i: number = 0; i <= frames; ++i) context.step();
 		expect(stoneInputs()).toHaveLength(0);
-		expect(texts().some(text => text.indexOf("CPU THINKING") === 0)).toBe(true);
+		const thinking = texts().find(text => text.indexOf("CPU THINKING") === 0);
+		expect(thinking).toBeDefined();
+		tap(context, client, layout.rulesButtonRect);
+		for (let i: number = 0; i < 10; ++i) context.step();
+		expect(texts()).toEqual(expect.arrayContaining(["MATCH FORMAT", "1 / 4", thinking]));
+		tap(context, client, layout.rulesCloseButtonRect);
+		expect(texts()).not.toContain(thinking);
+		expect(stoneInputs()).toHaveLength(0);
 	});
 });

@@ -6,7 +6,7 @@ import {Planet} from "./planet";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
 import {createScoringRingDefinitions, ScoringRingDefinition, ScoringRingKind} from "./scoring_ring";
 import {TrajectoryPoint} from "./trajectory";
-import {label, line, palette, Panel} from "./ui";
+import {label, line, palette, Panel, predictionEnd} from "./ui";
 
 /** Aiming中だけactiveStoneから実際の発射方向へ伸び、速度強度を表示上だけclampするGuideです。 */
 export class LaunchGuideView extends g.E {
@@ -142,8 +142,8 @@ class OrbitGuide extends g.CacheableE {
 	/** 初期位置の左上にある投球を避け、上から右下へ順に各ラベルを配置します。 */
 	private labelAngle(kind: ScoringRingKind): number {
 		if (kind === ScoringRingKind.Target) return -Math.PI / 2;
-		if (kind === ScoringRingKind.ThreePointBoundary) return -Math.PI / 4;
-		if (kind === ScoringRingKind.TwoPointBoundary) return -Math.PI / 6;
+		if (kind === ScoringRingKind.ThreePointBoundary) return -Math.PI / 3;
+		if (kind === ScoringRingKind.TwoPointBoundary) return -Math.PI / 4;
 		return Math.PI / 4;
 	}
 }
@@ -259,11 +259,7 @@ export class StoneTrajectoryView extends g.E {
 			const last: TrajectoryPoint = points[points.length - 1];
 			const x: number = board.x + metersToPixels(last.xMetres, this.worldSpanMeters, board.width);
 			const y: number = board.y + metersToPixels(last.yMetres, this.worldSpanMeters, board.width);
-			const d: number = size + 5;
-			line(r, x, y - d, x + d, y, 3, palette.white);
-			line(r, x + d, y, x, y + d, 3, palette.white);
-			line(r, x, y + d, x - d, y, 3, palette.white);
-			line(r, x - d, y, x, y - d, 3, palette.white);
+			predictionEnd(r, x, y, size + 5);
 		}
 		r.restore();
 	}
