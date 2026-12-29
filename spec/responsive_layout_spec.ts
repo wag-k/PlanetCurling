@@ -140,6 +140,22 @@ describe("ResponsiveLayout", (): void => {
 		expect(layout.boardRect.contains(edgeTarget)).toBe(true);
 	});
 
+	it.each([[1280, 720], [844, 390], [768, 1024]])("タイトルのロゴと操作領域が%d×%dで重ならない", (w, h): void => {
+		const layout = ResponsiveLayout.calculate(1280, 720, w, h);
+		const buttons: LayoutRect[] = [
+			layout.easyDifficultyButtonRect, layout.normalDifficultyButtonRect, layout.hardDifficultyButtonRect,
+			layout.vsCpuButtonRect, layout.localTwoPlayerButtonRect, layout.howToPlayButtonRect
+		];
+		expect(layout.screenRect.contains(layout.logoRect)).toBe(true);
+		buttons.forEach((rect, index): void => {
+			expect(rect.height).toBeGreaterThanOrEqual(64);
+			expect(rect.y).toBeGreaterThan(layout.logoRect.bottom);
+			buttons.slice(index + 1).forEach((other): void => {
+				expect(rect.right < other.x || rect.bottom < other.y).toBe(true);
+			});
+		});
+	});
+
 	it("activeStone中心が変わると透明touch targetも追従する", (): void => {
 		const layout: ResponsiveLayout = ResponsiveLayout.calculate(1280, 720, 844, 390);
 		const first: LayoutRect = layout.calculateStoneTouchTarget(200, 200);

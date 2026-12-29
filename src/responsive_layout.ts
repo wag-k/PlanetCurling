@@ -40,6 +40,16 @@ export class LayoutRect {
 		return this.y + this.height;
 	}
 
+	/** 親矩形を基準に、子要素の論理座標と幅・高さを指定します。 */
+	area(x: number, y: number, width: number, height: number): LayoutRect {
+		return new LayoutRect(this.x + x, this.y + y, width, height);
+	}
+
+	/** 左右へ同じ余白を取り、行全体を使うラベルやボタンの領域を返します。 */
+	row(y: number, height: number, inset: number = 0): LayoutRect {
+		return this.area(inset, y, this.width - inset * 2, height);
+	}
+
 	/** 指定矩形がこの矩形内へ収まる場合にtrueを返します。 */
 	contains(other: LayoutRect): boolean {
 		return other.x >= this.x && other.y >= this.y
@@ -111,8 +121,10 @@ export class ResponsiveLayout {
 	readonly changeModeButtonRect: LayoutRect;
 	/** EndTransition overlayから次Endを開始するタッチ領域です。 */
 	readonly nextEndButtonRect: LayoutRect;
-	/** 起動時Mode Selectionの中央panel領域です。 */
+	/** 右側のメインアートを避けた左側の操作領域です。 */
 	readonly modeSelectionOverlayRect: LayoutRect;
+	/** タイトルロゴの透過余白込みの配置領域です。 */
+	readonly logoRect: LayoutRect;
 	/** Mode SelectionのVs CPU開始タッチ領域です。 */
 	readonly vsCpuButtonRect: LayoutRect;
 	/** Mode SelectionのEasy難易度タッチ領域です。 */
@@ -238,20 +250,16 @@ export class ResponsiveLayout {
 			260,
 			80
 		);
-		this.modeSelectionOverlayRect = new LayoutRect(160, 50, logicalWidth - 320, logicalHeight - 100);
-		this.vsCpuButtonRect = new LayoutRect(430, 178, 420, 82);
-		const difficultyWidth: number = 180;
-		const difficultyGap: number = 24;
-		const difficultyStartX: number = (logicalWidth - (difficultyWidth * 3 + difficultyGap * 2)) / 2;
-		this.easyDifficultyButtonRect = new LayoutRect(difficultyStartX, 334, difficultyWidth, 76);
-		this.normalDifficultyButtonRect = new LayoutRect(
-			difficultyStartX + difficultyWidth + difficultyGap, 334, difficultyWidth, 76
-		);
-		this.hardDifficultyButtonRect = new LayoutRect(
-			difficultyStartX + (difficultyWidth + difficultyGap) * 2, 334, difficultyWidth, 76
-		);
-		this.localTwoPlayerButtonRect = new LayoutRect(430, 488, 420, 82);
-		this.howToPlayButtonRect = new LayoutRect(430, 590, 420, 64);
+		this.modeSelectionOverlayRect = new LayoutRect(54, 24, 444, logicalHeight - 48);
+		const menu: LayoutRect = this.modeSelectionOverlayRect;
+		this.logoRect = menu.area(-24, 0, 504, 206);
+		const levelWidth: number = (menu.width - 2 * buttonGap) / 3;
+		this.easyDifficultyButtonRect = menu.area(0, 276, levelWidth, 68);
+		this.normalDifficultyButtonRect = menu.area(levelWidth + buttonGap, 276, levelWidth, 68);
+		this.hardDifficultyButtonRect = menu.area((levelWidth + buttonGap) * 2, 276, levelWidth, 68);
+		this.vsCpuButtonRect = menu.row(366, 88);
+		this.localTwoPlayerButtonRect = menu.row(478, 78);
+		this.howToPlayButtonRect = menu.row(578, 72);
 		this.rulesOverlayRect = new LayoutRect(70, 18, logicalWidth - 140, logicalHeight - 36);
 		this.rulesContentRect = new LayoutRect(
 			this.rulesOverlayRect.x + 40,

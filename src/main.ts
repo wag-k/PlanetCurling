@@ -18,8 +18,9 @@ import {Universe} from "./universe";
 
 /** PlanetCurlingのScene構築とController / Renderer / HUDの接続だけを担当します。 */
 function main(_param: g.GameMainParameterObject): void {
-	const scene: g.Scene = new g.Scene({game: g.game, assetIds: ["planet1", "planet2", "sun", "se"]});
-	const font: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: "sans-serif", size: 40});
+	const scene: g.Scene = new g.Scene({game: g.game, assetIds: ["titleSpace", "titleLogo", "planet1", "planet2", "sun", "se"]});
+	const font: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: ["Arial", "sans-serif"], size: 40});
+	const bold: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: ["Arial", "sans-serif"], fontWeight: "bold", size: 48});
 
 	scene.onLoad.add((): void => {
 		const layout: ResponsiveLayout = calculateCurrentLayout(g.game.width, g.game.height);
@@ -112,7 +113,7 @@ function main(_param: g.GameMainParameterObject): void {
 
 		const modeSelection: GameModeSelectionView = new GameModeSelectionView(
 			scene,
-			font,
+			bold,
 			layout,
 			sessionConfig,
 			(): void => {

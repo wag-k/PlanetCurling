@@ -4,6 +4,18 @@
 	"fps": 30,
 	"main": "./script/main.js",
 	"assets": {
+		"titleSpace": {
+			"type": "image",
+			"width": 1280,
+			"height": 720,
+			"path": "image/title-space.jpg"
+		},
+		"titleLogo": {
+			"type": "image",
+			"width": 560,
+			"height": 229,
+			"path": "image/title-logo.png"
+		},
 		"se": {
 			"type": "audio",
 			"path": "audio/se",
@@ -203,6 +215,11 @@
 		"scoring_ring": {
 			"type": "script",
 			"path": "script/scoring_ring.js",
+			"global": true
+		},
+		"ui": {
+			"type": "script",
+			"path": "script/ui.js",
 			"global": true
 		}
 	},

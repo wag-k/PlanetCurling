@@ -17,8 +17,9 @@ var simulation_runner_1 = require("./simulation_runner");
 var universe_1 = require("./universe");
 /** PlanetCurlingのScene構築とController / Renderer / HUDの接続だけを担当します。 */
 function main(_param) {
-    var scene = new g.Scene({ game: g.game, assetIds: ["planet1", "planet2", "sun", "se"] });
-    var font = new g.DynamicFont({ game: g.game, fontFamily: "sans-serif", size: 40 });
+    var scene = new g.Scene({ game: g.game, assetIds: ["titleSpace", "titleLogo", "planet1", "planet2", "sun", "se"] });
+    var font = new g.DynamicFont({ game: g.game, fontFamily: ["Arial", "sans-serif"], size: 40 });
+    var bold = new g.DynamicFont({ game: g.game, fontFamily: ["Arial", "sans-serif"], fontWeight: "bold", size: 48 });
     scene.onLoad.add(function () {
         var layout = responsive_layout_1.calculateCurrentLayout(g.game.width, g.game.height);
         var runner = new simulation_runner_1.SimulationRunner(new physics_world_1.PhysicsWorld(), physics_integrator_1.createPhysicsIntegrator(setting_1.Setting.IntegratorKind), setting_1.Setting.PhysicsStepSeconds);
@@ -86,7 +87,7 @@ function main(_param) {
             synchronizeStoneViews();
             renderer.update();
         }
-        var modeSelection = new game_mode_view_1.GameModeSelectionView(scene, font, layout, sessionConfig, function () {
+        var modeSelection = new game_mode_view_1.GameModeSelectionView(scene, bold, layout, sessionConfig, function () {
             cpuTurnController.reset();
             universe.newGame();
             rebuildPlanetViews();
