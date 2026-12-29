@@ -35,7 +35,7 @@ function main(_param) {
             && (cpuTurnController.isHumanStoneInputAllowed
                 || cpuTurnController.state === cpu_turn_controller_1.CpuTurnState.Previewing)
             ? matchController.activeStone : undefined; }, game_balance_1.GameBalance.WorldSpanMeters, layout);
-        var hud = new game_hud_view_1.GameHudView(scene, font, matchController, renderer.trajectoryVisibility, layout, sessionConfig, cpuTurnController);
+        var hud = new game_hud_view_1.GameHudView(scene, font, bold, matchController, renderer.trajectoryVisibility, layout, sessionConfig, cpuTurnController);
         /** activeStoneだけへドラッグ入力とreleaseを接続します。 */
         function bindStoneInput(stone, view) {
             if (view.inputEntity === undefined)
@@ -94,22 +94,23 @@ function main(_param) {
         });
         var rulesOverlay = new rules_overlay_view_1.RulesOverlayView(scene, font, layout, rulesState);
         var scoreDetailsOverlay = new score_details_view_1.ScoreDetailsOverlayView(scene, font, layout, matchController);
+        var orientationNotice = new game_hud_view_1.OrientationNoticeView(scene, bold, layout);
         var rulesGate = new rules_state_1.RulesInteractionGate(new rules_state_1.ModalVisibilityGroup([
             rulesOverlay,
-            scoreDetailsOverlay
+            scoreDetailsOverlay,
+            orientationNotice
         ]));
-        var orientationNotice = new game_hud_view_1.OrientationNoticeView(scene, font, layout);
-        hud.rematchButton.onPointDown.add(function () {
+        hud.result.rematchButton.onPointDown.add(function () {
             rulesGate.runHumanInput(function () {
                 cpuTurnController.reset();
                 universe.newGame();
                 rebuildPlanetViews();
             });
         });
-        hud.changeModeButton.onPointDown.add(function () {
+        hud.result.changeModeButton.onPointDown.add(function () {
             rulesGate.runHumanInput(function () { return modeSelection.show(); });
         });
-        hud.nextEndButton.onPointDown.add(function () {
+        hud.result.nextEndButton.onPointDown.add(function () {
             rulesGate.runHumanInput(function () {
                 cpuTurnController.reset();
                 if (universe.completeEndTransition())
@@ -132,16 +133,16 @@ function main(_param) {
         rebuildPlanetViews();
         hud.update();
         scene.onUpdate.add(function () {
+            orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible);
             rulesGate.runFrame(function () {
+                if (modeSelection.isVisible)
+                    return;
                 universe.update(1 / g.game.fps);
-                if (!modeSelection.isVisible)
-                    cpuTurnController.update();
+                cpuTurnController.update();
                 synchronizeStoneViews();
                 launchGuide.modified();
                 hud.update();
             });
-            orientationNotice.update();
-            scene.modified();
         });
     });
     g.game.pushScene(scene);

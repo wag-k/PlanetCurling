@@ -2,6 +2,7 @@ import {GameClient, GameContext, RunnerGame} from "@akashic/headless-akashic";
 import * as path from "path";
 import {GameBalance} from "../src/game_balance";
 import {LayoutRect, ResponsiveLayout} from "../src/responsive_layout";
+import {Setting} from "../src/setting";
 
 /** 実際に表示されているEntityだけを集め、非表示のモーダルやボタンを除外します。 */
 function visibleEntities(parent: g.Scene | g.E): g.E[] {
@@ -66,5 +67,58 @@ describe("PlanetCurling playfield", (): void => {
 		client.sendPointUp(x - 28, y + 48, 1);
 		context.step();
 		expect(stoneInputs()).toHaveLength(0);
+	});
+
+	/** 操作ボタン・スコア・案内のうち、その時点で見えている文字を取得します。 */
+	function texts(): string[] {
+		return visibleEntities(scene).map((node: g.E): string => (node as g.Label).text).filter(Boolean);
+	}
+
+	/** 速度を与えずに手番の惑星をリリースし、物理シミュレーションが終わるまで進めます。 */
+	function playEnd(): void {
+		const shotFrames: number = Math.ceil(Setting.SimulationDurationPerShotSeconds
+			/ Setting.SimulationSecondsPerSecond * client.game!.fps);
+		for (let i: number = 0; i < Setting.ShotsPerPlayerPerEnd * 2; ++i) {
+			const targets = stoneInputs();
+			expect(targets).toHaveLength(1);
+			const stone: g.E = targets[0];
+			tap(context, client, new LayoutRect(stone.x, stone.y, stone.width, stone.height));
+			for (let frame: number = 0; frame <= shotFrames; ++frame) context.step();
+		}
+	}
+
+	it("2エンドの盤面操作、結果ボタン、再戦を切り替える", (): void => {
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["LOCAL 2P", "RED TURN", "END 1 / 2"]));
+		playEnd();
+		expect(texts()).toEqual(expect.arrayContaining(["END 1 COMPLETE", "NEXT END", "BLUE STARTS NEXT END"]));
+		expect(texts()).not.toContain("REMATCH");
+		expect(stoneInputs()).toHaveLength(0);
+		tap(context, client, layout.nextEndButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["END 2 / 2", "BLUE TURN", "B1    -"]));
+		expect(texts()).not.toContain("NEXT END");
+		playEnd();
+		expect(texts()).toEqual(expect.arrayContaining(["FINAL SCORE", "END 1", "END 2", "MATCH TOTAL", "CHANGE MODE", "REMATCH"]));
+		expect(texts()).not.toContain("NEXT END");
+		tap(context, client, layout.rematchButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["LOCAL 2P", "END 1 / 2", "RED TURN"]));
+		expect(texts()).not.toContain("FINAL SCORE");
+		expect(stoneInputs()).toHaveLength(1);
+	}, 20000);
+
+	it("CPU難易度と表示設定を切り替え、CPU思考中は投球を受け付けない", (): void => {
+		tap(context, client, layout.easyDifficultyButtonRect);
+		tap(context, client, layout.vsCpuButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["VS CPU   /   EASY", "YOUR TURN", "PREDICTION  ON", "TRAILS  ON"]));
+		tap(context, client, layout.predictionButtonRect);
+		tap(context, client, layout.trailsButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["PREDICTION  OFF", "TRAILS  OFF"]));
+		const stone = stoneInputs()[0];
+		tap(context, client, new LayoutRect(stone.x, stone.y, stone.width, stone.height));
+		expect(texts().some(text => text.indexOf("Year ") === 0)).toBe(true);
+		const frames = Math.ceil(Setting.SimulationDurationPerShotSeconds / Setting.SimulationSecondsPerSecond * client.game!.fps);
+		for (let i: number = 0; i <= frames; ++i) context.step();
+		expect(stoneInputs()).toHaveLength(0);
+		expect(texts().some(text => text.indexOf("CPU THINKING") === 0)).toBe(true);
 	});
 });

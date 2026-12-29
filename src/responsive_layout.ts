@@ -97,6 +97,12 @@ export class ResponsiveLayout {
 	readonly screenRect: LayoutRect;
 	/** HUD内側の共通余白です。 */
 	readonly margin: number;
+	/** 盤面の左上に置くゲーム名です。 */
+	readonly boardLogoRect: LayoutRect;
+	/** 盤面の下端に置く軌跡とリングの凡例です。 */
+	readonly legendRect: LayoutRect;
+	/** End番号と対戦モードの行です。 */
+	readonly matchHeaderRect: LayoutRect;
 	/** Red / Blue得点を配置する領域です。 */
 	readonly scoreRect: LayoutRect;
 	/** TurnとShotを配置する領域です。 */
@@ -221,17 +227,20 @@ export class ResponsiveLayout {
 		this.margin = compact ? 24 : 28;
 		const contentX: number = this.hudRect.x + this.margin;
 		const contentWidth: number = this.hudRect.width - this.margin * 2;
-		this.scoreRect = new LayoutRect(contentX, 24, contentWidth, 52);
-		this.turnRect = new LayoutRect(contentX, 92, contentWidth, 82);
-		this.progressRect = new LayoutRect(contentX, 218, contentWidth, 76);
-		this.stoneStatusRect = new LayoutRect(contentX, 310, contentWidth, 116);
+		this.boardLogoRect = this.boardRect.area(18, 10, 202, 83);
+		this.legendRect = this.boardRect.row(boardSize - 94, 78, this.margin);
+		this.matchHeaderRect = new LayoutRect(contentX, 16, contentWidth, 44);
+		this.scoreRect = new LayoutRect(contentX, 74, contentWidth, 154);
+		this.turnRect = new LayoutRect(contentX, 243, contentWidth, 54);
+		this.progressRect = new LayoutRect(contentX, 300, contentWidth, 60);
+		this.stoneStatusRect = new LayoutRect(contentX, 382, contentWidth, 112);
 		const buttonGap: number = 12;
 		const buttonWidth: number = (contentWidth - buttonGap) / 2;
 		const buttonHeight: number = compact ? 72 : 68;
-		this.predictionButtonRect = new LayoutRect(contentX, 448, buttonWidth, buttonHeight);
-		this.trailsButtonRect = new LayoutRect(contentX + buttonWidth + buttonGap, 448, buttonWidth, buttonHeight);
-		this.scoreDetailsButtonRect = new LayoutRect(contentX, 532, buttonWidth, buttonHeight);
-		this.rulesButtonRect = new LayoutRect(contentX + buttonWidth + buttonGap, 532, buttonWidth, buttonHeight);
+		this.predictionButtonRect = new LayoutRect(contentX, 518, buttonWidth, buttonHeight);
+		this.trailsButtonRect = new LayoutRect(contentX + buttonWidth + buttonGap, 518, buttonWidth, buttonHeight);
+		this.scoreDetailsButtonRect = new LayoutRect(contentX, 606, buttonWidth, buttonHeight);
+		this.rulesButtonRect = new LayoutRect(contentX + buttonWidth + buttonGap, 606, buttonWidth, buttonHeight);
 		this.resultOverlayRect = new LayoutRect(
 			this.boardRect.x + (this.boardRect.width - 620) / 2,
 			this.boardRect.y + (this.boardRect.height - 500) / 2,
@@ -295,8 +304,8 @@ export class ResponsiveLayout {
 			130,
 			64
 		);
-		this.turnOverlayRect = new LayoutRect(this.boardRect.x + 210, 48, 300, 56);
-		this.scoreFontSize = compact ? 34 : 32;
+		this.turnOverlayRect = this.boardRect.area(224, 16, 272, 48);
+		this.scoreFontSize = compact ? 50 : 48;
 		this.turnFontSize = compact ? 30 : 28;
 		this.bodyFontSize = compact ? 25 : 23;
 		this.statusFontSize = compact ? 23 : 21;

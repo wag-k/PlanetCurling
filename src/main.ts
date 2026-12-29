@@ -51,6 +51,7 @@ function main(_param: g.GameMainParameterObject): void {
 		const hud: GameHudView = new GameHudView(
 			scene,
 			font,
+			bold,
 			matchController,
 			renderer.trajectoryVisibility,
 			layout,
@@ -126,23 +127,24 @@ function main(_param: g.GameMainParameterObject): void {
 		const scoreDetailsOverlay: ScoreDetailsOverlayView = new ScoreDetailsOverlayView(
 			scene, font, layout, matchController
 		);
+		const orientationNotice: OrientationNoticeView = new OrientationNoticeView(scene, bold, layout);
 		const rulesGate: RulesInteractionGate = new RulesInteractionGate(new ModalVisibilityGroup([
 			rulesOverlay,
-			scoreDetailsOverlay
+			scoreDetailsOverlay,
+			orientationNotice
 		]));
-		const orientationNotice: OrientationNoticeView = new OrientationNoticeView(scene, font, layout);
 
-		hud.rematchButton.onPointDown.add((): void => {
+		hud.result.rematchButton.onPointDown.add((): void => {
 			rulesGate.runHumanInput((): void => {
 				cpuTurnController.reset();
 				universe.newGame();
 				rebuildPlanetViews();
 			});
 		});
-		hud.changeModeButton.onPointDown.add((): void => {
+		hud.result.changeModeButton.onPointDown.add((): void => {
 			rulesGate.runHumanInput((): void => modeSelection.show());
 		});
-		hud.nextEndButton.onPointDown.add((): void => {
+		hud.result.nextEndButton.onPointDown.add((): void => {
 			rulesGate.runHumanInput((): void => {
 				cpuTurnController.reset();
 				if (universe.completeEndTransition()) rebuildPlanetViews();
@@ -164,15 +166,15 @@ function main(_param: g.GameMainParameterObject): void {
 		rebuildPlanetViews();
 		hud.update();
 		scene.onUpdate.add((): void => {
+			orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible);
 			rulesGate.runFrame((): void => {
+				if (modeSelection.isVisible) return;
 				universe.update(1 / g.game.fps);
-				if (!modeSelection.isVisible) cpuTurnController.update();
+				cpuTurnController.update();
 				synchronizeStoneViews();
 				launchGuide.modified();
 				hud.update();
 			});
-			orientationNotice.update();
-			scene.modified();
 		});
 	});
 	g.game.pushScene(scene);

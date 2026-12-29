@@ -220,6 +220,11 @@
 			"type": "script",
 			"path": "script/orb_view.js",
 			"global": true
+		},
+		"result_view": {
+			"type": "script",
+			"path": "script/result_view.js",
+			"global": true
 		}
 	},
 	"moduleMainScripts": {},
