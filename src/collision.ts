@@ -355,7 +355,7 @@ export class CollisionSystem {
 		const activeStones: Planet[] = this.stoneBodies.filter((body: Planet): boolean => world.bodies.indexOf(body) >= 0);
 		activeStones.forEach((stone: Planet, stoneIndex: number): void => {
 			const contact: SweptCollisionContact | undefined = this.detectContact(
-				stone, this.centralBody, startSnapshots, this.stoneRadiusMetres, this.centralRadiusMetres
+				stone, this.centralBody, startSnapshots
 			);
 			if (contact !== undefined) {
 				candidates.push(new CollisionCandidate(CollisionEventKind.StoneCentralBody, contact, stoneIndex));
@@ -364,8 +364,7 @@ export class CollisionSystem {
 		for (let firstIndex: number = 0; firstIndex < activeStones.length; firstIndex += 1) {
 			for (let secondIndex: number = firstIndex + 1; secondIndex < activeStones.length; secondIndex += 1) {
 				const contact: SweptCollisionContact | undefined = this.detectContact(
-					activeStones[firstIndex], activeStones[secondIndex], startSnapshots,
-					this.stoneRadiusMetres, this.stoneRadiusMetres
+					activeStones[firstIndex], activeStones[secondIndex], startSnapshots
 				);
 				if (contact !== undefined && this.isApproaching(contact)) {
 					candidates.push(new CollisionCandidate(
@@ -398,7 +397,7 @@ export class CollisionSystem {
 				contact.firstContactPosition, timeFromStepStartSeconds);
 		}
 		const appliedImpulse: boolean = CollisionResolver.resolveStoneCollision(
-			contact, 0, this.stoneRadiusMetres * 2, this.restitution
+			contact, 0, this.radiusOf(contact.firstBody) + this.radiusOf(contact.secondBody), this.restitution
 		);
 		return appliedImpulse ? new CollisionEvent(candidate.kind, contact.firstBody, contact.secondBody,
 			contact.getMidpoint(), timeFromStepStartSeconds) : undefined;
@@ -428,13 +427,7 @@ export class CollisionSystem {
 			if (world.bodies.indexOf(stone) < 0) {
 				continue;
 			}
-			const contact: SweptCollisionContact | undefined = this.detectContact(
-				stone,
-				this.centralBody,
-				startSnapshots,
-				this.stoneRadiusMetres,
-				this.centralRadiusMetres
-			);
+			const contact: SweptCollisionContact | undefined = this.detectContact(stone, this.centralBody, startSnapshots);
 			if (contact !== undefined && (!onlyInitialOverlap || contact.startedOverlapping)) {
 				stone.pos.x = contact.firstContactPosition.x;
 				stone.pos.y = contact.firstContactPosition.y;
@@ -454,20 +447,14 @@ export class CollisionSystem {
 			for (let secondIndex: number = firstIndex + 1; secondIndex < remainingStones.length; secondIndex += 1) {
 				const first: Planet = remainingStones[firstIndex];
 				const second: Planet = remainingStones[secondIndex];
-				const contact: SweptCollisionContact | undefined = this.detectContact(
-					first,
-					second,
-					startSnapshots,
-					this.stoneRadiusMetres,
-					this.stoneRadiusMetres
-				);
+				const contact: SweptCollisionContact | undefined = this.detectContact(first, second, startSnapshots);
 				if (contact === undefined || (onlyInitialOverlap && !contact.startedOverlapping)) {
 					continue;
 				}
 				const appliedImpulse: boolean = CollisionResolver.resolveStoneCollision(
 					contact,
 					physicsStepSeconds,
-					this.stoneRadiusMetres * 2,
+					this.radiusOf(first) + this.radiusOf(second),
 					this.restitution
 				);
 				if (appliedImpulse) {
@@ -483,25 +470,31 @@ export class CollisionSystem {
 		return events;
 	}
 
+	/** 接触判定とめり込み補正に同じ個別半径（m）を適用します。 */
+	private radiusOf(body: Planet): number {
+		if (body === this.centralBody) return this.centralRadiusMetres;
+		return body.collisionRadiusMetres === undefined ? this.stoneRadiusMetres : body.collisionRadiusMetres;
+	}
+
 	/** 保存位置を参照して2天体の連続接触を判定します。 */
 	private detectContact(
 		first: Planet,
 		second: Planet,
-		snapshots: BodyPositionSnapshot[],
-		firstRadius: number,
-		secondRadius: number
+		snapshots: BodyPositionSnapshot[]
 	): SweptCollisionContact | undefined {
 		const firstStart: Pos = this.findStartPosition(first, snapshots);
 		const secondStart: Pos = this.findStartPosition(second, snapshots);
-		return CollisionDetector.detectSweptCircle(first, second, firstStart, secondStart, firstRadius, secondRadius);
+		return CollisionDetector.detectSweptCircle(first, second, firstStart, secondStart,
+			this.radiusOf(first), this.radiusOf(second));
 	}
 
 	/** 指定天体の開始位置を返し、一覧にない場合は現在位置へフォールバックします。 */
 	private findStartPosition(body: Planet, snapshots: BodyPositionSnapshot[]): Pos {
-		const snapshot: BodyPositionSnapshot | undefined = snapshots.filter(
-			(value: BodyPositionSnapshot): boolean => value.body === body
-		)[0];
-		return snapshot === undefined ? body.pos.clone() : snapshot.position;
+		// 小惑星帯では全ペアを毎ステップ調べるため、検索ごとの一時配列を避けます。
+		for (const snapshot of snapshots) {
+			if (snapshot.body === body) return snapshot.position;
+		}
+		return body.pos.clone();
 	}
 
 	/** 接触法線方向へ近づくStone接触だけをImpulse候補にします。 */
