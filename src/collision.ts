@@ -142,6 +142,9 @@ export class CollisionDetector {
 		const relativeMoveX: number = secondBody.pos.x - secondStart.x - firstMoveX;
 		const relativeMoveY: number = secondBody.pos.y - secondStart.y - firstMoveY;
 		const radiusSum: number = firstRadius + secondRadius;
+		// 一軸でもこの区間の全移動量を足してなお届かないペアは、接触時刻を解く必要がありません。
+		if (Math.abs(relativeStartX) > radiusSum + Math.abs(relativeMoveX)
+			|| Math.abs(relativeStartY) > radiusSum + Math.abs(relativeMoveY)) return undefined;
 		const constant: number = relativeStartX * relativeStartX + relativeStartY * relativeStartY - radiusSum * radiusSum;
 		const startedOverlapping: boolean = constant <= 0;
 		let timeRatio: number = 0;
@@ -352,20 +355,30 @@ export class CollisionSystem {
 	 */
 	findEarliestCandidate(world: PhysicsWorld, startSnapshots: BodyPositionSnapshot[]): CollisionCandidate | undefined {
 		const candidates: CollisionCandidate[] = [];
-		const activeStones: Planet[] = this.stoneBodies.filter((body: Planet): boolean => world.bodies.indexOf(body) >= 0);
-		activeStones.forEach((stone: Planet, stoneIndex: number): void => {
-			const contact: SweptCollisionContact | undefined = this.detectContact(
-				stone, this.centralBody, startSnapshots
-			);
+		// 小惑星を含む全ペアでの開始位置の再検索を避けます。並びが異なる場合も本体で照合します。
+		const activeStones: Planet[] = [];
+		const starts: Pos[] = [];
+		const sunStart: Pos = this.findStartPosition(this.centralBody, startSnapshots);
+		for (let i = 0; i < this.stoneBodies.length; ++i) {
+			const stone = this.stoneBodies[i];
+			if (world.bodies.indexOf(stone) < 0) continue;
+			const snapshot = startSnapshots[i + 1];
+			const start = snapshot && snapshot.body === stone ? snapshot.position : this.findStartPosition(stone, startSnapshots);
+			const stoneIndex: number = activeStones.length;
+			activeStones.push(stone);
+			starts.push(start);
+			const contact = CollisionDetector.detectSweptCircle(stone, this.centralBody, start, sunStart,
+				this.radiusOf(stone), this.centralRadiusMetres);
 			if (contact !== undefined) {
 				candidates.push(new CollisionCandidate(CollisionEventKind.StoneCentralBody, contact, stoneIndex));
 			}
-		});
+		}
 		for (let firstIndex: number = 0; firstIndex < activeStones.length; firstIndex += 1) {
+			const first = activeStones[firstIndex];
 			for (let secondIndex: number = firstIndex + 1; secondIndex < activeStones.length; secondIndex += 1) {
-				const contact: SweptCollisionContact | undefined = this.detectContact(
-					activeStones[firstIndex], activeStones[secondIndex], startSnapshots
-				);
+				const second = activeStones[secondIndex];
+				const contact = CollisionDetector.detectSweptCircle(first, second, starts[firstIndex], starts[secondIndex],
+					this.radiusOf(first), this.radiusOf(second));
 				if (contact !== undefined && this.isApproaching(contact)) {
 					candidates.push(new CollisionCandidate(
 						CollisionEventKind.StoneStone, contact, activeStones.length + firstIndex * activeStones.length + secondIndex
@@ -373,6 +386,7 @@ export class CollisionSystem {
 				}
 			}
 		}
+		if (candidates.length < 2) return candidates[0];
 		return candidates.sort((first: CollisionCandidate, second: CollisionCandidate): number => {
 			const timeDifference: number = first.timeRatio - second.timeRatio;
 			if (Math.abs(timeDifference) > CollisionSystem.TimeRatioEpsilon) {

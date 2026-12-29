@@ -195,6 +195,25 @@ describe("CollisionResolver", (): void => {
 });
 
 describe("CollisionSystem", (): void => {
+	it("岩を除いた盤面で開始位置の並びが変わっても、区間の末端で接触するペアを検出する", (): void => {
+		const sun = createBody(100, 50, 0, 0, 0);
+		const removed = createBody(1, 1, 0, 0, 0);
+		const first = createBody(1, 0, 0, 7, 0);
+		const second = createBody(1, 10, 0, -1, 0);
+		const world = new PhysicsWorld([sun, first, second]);
+		const system = new CollisionSystem(sun, [removed, first, second], 1, 2, 0.9);
+		const snapshots = system.capturePositions().reverse();
+		first.pos.x = 7;
+		second.pos.x = 9;
+		const hit = system.findEarliestCandidate(world, snapshots)!;
+		expect(hit.timeRatio).toBe(1);
+		expect(hit.contact.firstBody).toBe(first);
+		expect(hit.contact.secondBody).toBe(second);
+		first.pos.y = second.pos.y = 7;
+		second.pos.x = 9.01;
+		expect(system.findEarliestCandidate(world, snapshots)).toBeUndefined();
+	});
+
 	it("半径の異なる2天体の接触時刻とめり込み補正はcloneでも同じ半径の和を使う", (): void => {
 		const sun = createBody(100, 30, 0, 0, 0);
 		const small = new Planet(1, 1, new Pos(0, 0), new Velocity(10, 0), undefined, 0.5);
