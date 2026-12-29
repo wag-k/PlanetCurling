@@ -76,6 +76,63 @@ export class DeviceViewport {
 	}
 }
 
+/** 惑星比較とステージ選択を、スクロールせず同時に操作できる配置です。 */
+export class SetupLayout {
+	/** タイトルで現在の選択を示し、設定を開く領域です。 */
+	readonly open: LayoutRect;
+	/** 見出しと選び方の一行です。 */
+	readonly header: LayoutRect;
+	/** 比較項目の見出しです。 */
+	readonly legend: LayoutRect;
+	/** 惑星の比較列を横に並べる領域です。 */
+	readonly planets: LayoutRect;
+	/** ステージの見出しと説明欄です。 */
+	readonly stageHint: LayoutRect;
+	/** ステージ一覧の領域です。 */
+	readonly stages: LayoutRect;
+	/** 編集を破棄してタイトルに戻るボタンです。 */
+	readonly cancel: LayoutRect;
+	/** 編集中の設定を標準に戻すボタンです。 */
+	readonly reset: LayoutRect;
+	/** 選択中のチーム別プレビューです。 */
+	readonly summary: LayoutRect;
+	/** 設定を確定するボタンです。 */
+	readonly apply: LayoutRect;
+
+	/** 全体の余白・行間を確保し、横幅は列数から計算します。 */
+	constructor(screen: LayoutRect, compact: boolean) {
+		this.open = screen.area(screen.width - 556, screen.height - 146, 502, 100);
+		const content = screen.row(0, screen.height, compact ? 24 : 32);
+		this.header = content.row(0, 82);
+		this.legend = content.area(0, 82, 174, 320);
+		this.planets = content.area(180, 82, content.width - 180, 320);
+		this.stageHint = content.row(408, 54);
+		this.stages = content.row(464, 120);
+		const footer = content.row(content.height - 104, 78);
+		this.cancel = footer.area(0, 0, 168, footer.height);
+		this.reset = footer.area(184, 0, 168, footer.height);
+		this.summary = footer.area(370, 0, footer.width - 650, footer.height);
+		this.apply = footer.area(footer.width - 260, 0, 260, footer.height);
+	}
+
+	/** 惑星・ステージに共通の余白で、指定の列を返します。 */
+	column(area: LayoutRect, index: number, count: number): LayoutRect {
+		const gap: number = 12;
+		const step: number = (area.width + gap) / count;
+		return area.area(index * step, 0, step - gap, area.height);
+	}
+
+	/** 数字・ゲージ・見出しを同じ高さに揃えます。 */
+	stat(area: LayoutRect, index: number): LayoutRect {
+		return area.row(112 + index * 38, 38);
+	}
+
+	/** 隣のチームに誤タップしにくいよう、各列の下を二分します。 */
+	teamButton(card: LayoutRect, red: boolean): LayoutRect {
+		return this.column(card.row(card.height - 80, 70, 10), red ? 0 : 1, 2);
+	}
+}
+
 /**
  * 1280×720の論理解像度内で盤面・HUD・入力・描画寸法を一元管理します。
  * device viewportはモード選択だけに使用し、物理座標やゲームバランスへ影響させません。
@@ -145,6 +202,8 @@ export class ResponsiveLayout {
 	readonly localTwoPlayerButtonRect: LayoutRect;
 	/** Mode SelectionからRules Overlayを開くタッチ領域です。 */
 	readonly howToPlayButtonRect: LayoutRect;
+	/** タイトルから開く惑星・ステージの比較画面です。 */
+	readonly setup: SetupLayout;
 	/** 論理画面内へ収めるRules Overlay panelです。 */
 	readonly rulesOverlayRect: LayoutRect;
 	/** Rules本文を配置するpanel内領域です。 */
@@ -282,6 +341,7 @@ export class ResponsiveLayout {
 		this.vsCpuButtonRect = menu.row(366, 88);
 		this.localTwoPlayerButtonRect = menu.row(478, 78);
 		this.howToPlayButtonRect = menu.row(578, 72);
+		this.setup = new SetupLayout(this.screenRect, compact);
 		const modal = new LayoutRect(32, 16, logicalWidth - 64, logicalHeight - 32);
 		this.rulesOverlayRect = modal;
 		this.rulesContentRect = modal.row(100, modal.height - 202, 32);

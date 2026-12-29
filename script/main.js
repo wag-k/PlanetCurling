@@ -134,7 +134,7 @@ function main(_param) {
         rebuildPlanetViews();
         hud.update();
         scene.onUpdate.add(function () {
-            orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible);
+            orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible || modeSelection.setup.isVisible);
             rulesGate.runFrame(function () {
                 if (modeSelection.isVisible)
                     return;

@@ -164,7 +164,7 @@ function main(_param: g.GameMainParameterObject): void {
 		rebuildPlanetViews();
 		hud.update();
 		scene.onUpdate.add((): void => {
-			orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible);
+			orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible || modeSelection.setup.isVisible);
 			rulesGate.runFrame((): void => {
 				if (modeSelection.isVisible) return;
 				universe.update(1 / g.game.fps);

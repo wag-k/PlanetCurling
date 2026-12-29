@@ -242,6 +242,11 @@
 			"type": "script",
 			"path": "script/match_setup.js",
 			"global": true
+		},
+		"setup_view": {
+			"type": "script",
+			"path": "script/setup_view.js",
+			"global": true
 		}
 	},
 	"moduleMainScripts": {},
