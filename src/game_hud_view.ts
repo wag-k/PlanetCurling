@@ -210,7 +210,7 @@ export class GameHudView {
 			ratio = 1;
 		} else if (match.state === MatchState.Simulating || match.state === MatchState.TurnTransition) {
 			const years: number = match.currentShotSimulationElapsedSeconds / Setting.SecondsPerYear;
-			const limit: number = Setting.SimulationDurationPerShotSeconds / Setting.SecondsPerYear;
+			const limit: number = match.setup.shotYears;
 			text = "Year " + years.toFixed(1) + " / " + limit.toFixed(1);
 			ratio = match.simulationProgress;
 		} else if (match.activeStone) {

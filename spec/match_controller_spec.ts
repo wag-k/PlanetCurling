@@ -212,7 +212,7 @@ describe("現在Endの盤面状態", (): void => {
 		expect(controller.activeStone!.body.velocity).toEqual(new Velocity(-30, 40));
 	});
 
-	it("10年の固定dt境界で停止し、余分なフレーム時間を進めない", (): void => {
+	it("標準の20年の固定dt境界で停止し、余分なフレーム時間を進めない", (): void => {
 		const controller: MatchController = createController();
 		const halfStep: number = Setting.PhysicsStepSeconds / 2;
 		controller.releaseActiveStone();
@@ -296,8 +296,8 @@ describe("G6.2ゲーム設定", (): void => {
 		expect(Setting.ShotsPerPlayerPerEnd * 2 * Setting.EndsPerMatch).toBe(12);
 	});
 
-	it("1投後の物理時間は365日基準の10年で、6時間dtの整数倍である", (): void => {
-		expect(Setting.SimulationDurationPerShotSeconds).toBe(10 * 365 * 24 * 60 * 60);
+	it("1投後の標準の物理時間は365日基準の20年で、6時間dtの整数倍である", (): void => {
+		expect(Setting.SimulationDurationPerShotSeconds).toBe(20 * 365 * 24 * 60 * 60);
 		expect(Setting.SimulationDurationPerShotSeconds % Setting.PhysicsStepSeconds).toBe(0);
 	});
 

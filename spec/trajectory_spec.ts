@@ -33,7 +33,7 @@ describe("TrajectoryPredictor", (): void => {
 		expect(points[1].yMetres).toBe(20 - 50 * 10 * Setting.SecondsPerDay);
 	});
 
-	it("6時間dtのまま10年間を計算し、10日ごとの約365点だけを返す", (): void => {
+	it("6時間dtのまま標準の20年間を計算し、10日ごとの731点だけを返す", (): void => {
 		const activeBody: Planet = createBody(0, 0);
 		const predictor: TrajectoryPredictor = new TrajectoryPredictor(
 			PhysicsIntegratorKind.SymplecticEuler,
@@ -49,8 +49,8 @@ describe("TrajectoryPredictor", (): void => {
 		);
 
 		expect(predictor.physicsStepSeconds).toBe(6 * 60 * 60);
-		expect(predictor.predictionDurationSeconds).toBe(10 * 365 * Setting.SecondsPerDay);
-		expect(points).toHaveLength(366);
+		expect(predictor.predictionDurationSeconds).toBe(20 * 365 * Setting.SecondsPerDay);
+		expect(points).toHaveLength(731);
 		expect(points[points.length - 1].elapsedSeconds).toBe(Setting.PredictionDurationSeconds);
 	});
 

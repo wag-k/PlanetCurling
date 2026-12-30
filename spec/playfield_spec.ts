@@ -182,8 +182,8 @@ describe("PlanetCurling playfield", (): void => {
 		tap(context, client, setup.apply);
 		expect(sprites("planets")).toHaveLength(0);
 		tap(context, client, layout.vsCpuButtonRect);
-		expect(texts()).toContain("CLASSIC");
-		expect(texts()).not.toContain("HIGH GRAVITY");
+		expect(texts()).toContain("HIGH GRAVITY");
+		expect(texts()).not.toContain("CLASSIC");
 		expect(texts()).toContain("YOUR TURN");
 		expect(boardPlanets()).toHaveLength(1);
 	});
@@ -342,12 +342,16 @@ describe("PlanetCurling playfield", (): void => {
 		expect(stoneInputs()).toHaveLength(0);
 		const blue = boardPlanets().find(planet => planet.srcX === planet.srcWidth)!;
 		expect(blue.srcY).toBe(0);
-		// EASYの候補探索を進めても、予測を見せ終わるまでは目をつぶりません。
-		for (let i = 0; i < 60 && !texts().includes("CPU READY"); ++i) context.step();
-		expect(texts()).toContain("CPU READY");
-		for (let i = 1; i < CpuSettings.PreviewFrames; ++i) context.step();
-		expect(blue).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
-		context.step();
+		// headlessのstepは34msで、30fpsでは時折2フレーム進むため、実際の描画更新ごとに数えます。
+		let previewFrames = 0;
+		scene.onUpdate.add((): void => {
+			if (texts().includes("CPU READY")) {
+				++previewFrames;
+				expect(blue).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
+			}
+		});
+		for (let i = 0; i < 60 + CpuSettings.PreviewFrames && blue.srcY === 0; ++i) context.step();
+		expect(previewFrames).toBe(CpuSettings.PreviewFrames);
 		expect(blue.srcY).toBe(blue.srcHeight);
 		expect(blue.scaleY).toBeLessThan(1);
 		expect(stoneInputs()).toHaveLength(0);
