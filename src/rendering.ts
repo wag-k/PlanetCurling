@@ -1,6 +1,7 @@
 import {CollisionEvent, CollisionEventKind} from "./collision";
 import {GameBalance} from "./game_balance";
 import {CollisionCueFilter, CollisionPresentationEvent, TrajectoryVisibility} from "./game_presentation";
+import {GameText} from "./language";
 import {CurlingStone, Player} from "./match_controller";
 import {PlanetType, planetTypes} from "./match_setup";
 import {asteroid, orb, OrbHalo, OrbLaunch} from "./orb_view";
@@ -8,7 +9,7 @@ import {Planet} from "./planet";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
 import {createScoringRingDefinitions, ScoringRingDefinition, ScoringRingKind} from "./scoring_ring";
 import {TrajectoryPoint} from "./trajectory";
-import {label, line, palette, Panel, predictionEnd} from "./ui";
+import {GameScreen, label, line, palette, Panel, predictionEnd} from "./ui";
 
 /** Aiming中だけactiveStoneから実際の発射方向へ伸び、速度強度を表示上だけclampするGuideです。 */
 export class LaunchGuideView extends g.E {
@@ -84,8 +85,8 @@ class OrbitGuide extends g.CacheableE {
 	private readonly extent: number;
 
 	/** キャッシュの原点と注釈を中心天体からの相対座標で配置します。 */
-	constructor(parent: g.E, captions: g.E, layout: ResponsiveLayout, font: g.Font, pixelsPerMetre: number) {
-		const rings: ScoringRingDefinition[] = createScoringRingDefinitions();
+	constructor(parent: g.E, captions: g.E, layout: ResponsiveLayout, font: g.Font, pixelsPerMetre: number, copy: GameText) {
+		const rings: ScoringRingDefinition[] = createScoringRingDefinitions(copy);
 		const extent: number = Math.ceil(rings[rings.length - 1].radiusMetres * pixelsPerMetre) + 54;
 		super({scene: parent.scene, parent, x: -extent, y: -extent, width: extent * 2, height: extent * 2});
 		this.rings = rings;
@@ -167,14 +168,15 @@ export class TargetOrbitView {
 
 	/** 相対位置が固定されたガイドを初回だけ作成します。 */
 	constructor(
-		scene: g.Scene, parent: g.E, foreground: g.E, centralBody: Planet, worldSpanMeters: number, layout: ResponsiveLayout, font: g.Font
+		scene: g.Scene, parent: g.E, foreground: g.E, centralBody: Planet, worldSpanMeters: number,
+		layout: ResponsiveLayout, font: g.Font, copy: GameText
 	) {
 		this.centralBody = centralBody;
 		this.worldSpanMeters = worldSpanMeters;
 		this.board = layout.boardRect;
 		this.entity = new g.E({scene, parent});
 		this.captions = new g.E({scene, parent: foreground});
-		new OrbitGuide(this.entity, this.captions, layout, font, this.board.width / worldSpanMeters);
+		new OrbitGuide(this.entity, this.captions, layout, font, this.board.width / worldSpanMeters, copy);
 		this.update();
 	}
 
@@ -335,9 +337,12 @@ export class CollisionEffectView {
 	private readonly durationFrames: number = CollisionCueFilter.DurationFrames;
 
 	/** 太陽への吸収には大きな光と異なる文字色を使います。 */
-	constructor(scene: g.Scene, parent: g.E, event: CollisionEvent, worldSpanMeters: number, font: g.Font, layout: ResponsiveLayout) {
+	constructor(
+		scene: g.Scene, parent: g.E, event: CollisionEvent, worldSpanMeters: number,
+		font: g.Font, layout: ResponsiveLayout, copy: GameText
+	) {
 		const board: LayoutRect = layout.boardRect;
-		const message = new CollisionPresentationEvent(event);
+		const message = new CollisionPresentationEvent(event, copy);
 		const color: string = message.isAbsorption ? "#ffa4e2" : palette.gold;
 		const x: number = board.x + metersToPixels(event.position.x, worldSpanMeters, board.width);
 		const y: number = board.y + metersToPixels(event.position.y, worldSpanMeters, board.width);
@@ -491,7 +496,7 @@ export class PlanetView {
  */
 export class PlanetRenderer {
 	/** Prediction / Trailsの表示だけを保持する設定です。 */
-	readonly trajectoryVisibility: TrajectoryVisibility = new TrajectoryVisibility();
+	private readonly trajectoryVisibility: TrajectoryVisibility;
 	/** Spriteを所有するAkashic Sceneです。 */
 	private readonly scene: g.Scene;
 
@@ -528,26 +533,31 @@ export class PlanetRenderer {
 	private cues: CollisionCueFilter = new CollisionCueFilter();
 	/** 衝突通知に使う共有fontです。 */
 	private readonly effectFont: g.Font;
+	/** リングと衝突メッセージの表示言語です。 */
+	private readonly copy: GameText;
 
 	/** 盤面の背面で中心天体を追従するターゲット軌道Viewです。 */
 	private targetOrbitView: TargetOrbitView | undefined;
 
 	/** 描画同期先を生成します。 */
-	constructor(scene: g.Scene, worldSpanMeters: number, layout: ResponsiveLayout, bold: g.Font) {
+	constructor(screen: GameScreen, worldSpanMeters: number, visibility: TrajectoryVisibility) {
+		const {scene, layout, bold, copy} = screen;
+		this.trajectoryVisibility = visibility;
+		this.copy = copy;
 		this.scene = scene;
 		this.worldSpanMeters = worldSpanMeters;
 		this.layout = layout;
 		this.effectFont = bold;
 		const board: LayoutRect = layout.boardRect;
-		new g.Sprite({scene, parent: scene, src: scene.asset.getImageById("nebula"), x: board.x, y: board.y});
+		new g.Sprite({scene, parent: screen, src: scene.asset.getImageById("nebula"), x: board.x, y: board.y});
 		this.targetLayer = new g.E({scene: scene});
 		this.trajectoryLayer = new g.E({scene: scene});
 		this.planetLayer = new g.E({scene: scene});
 		this.collisionEffectLayer = new g.E({scene: scene});
-		scene.append(this.targetLayer);
-		scene.append(this.trajectoryLayer);
-		scene.append(this.planetLayer);
-		scene.append(this.collisionEffectLayer);
+		screen.append(this.targetLayer);
+		screen.append(this.trajectoryLayer);
+		screen.append(this.planetLayer);
+		screen.append(this.collisionEffectLayer);
 	}
 
 	/** 物理モデルに対応するViewを生成して返します。 */
@@ -587,7 +597,8 @@ export class PlanetRenderer {
 				centralBody,
 				this.worldSpanMeters,
 				this.layout,
-				this.effectFont
+				this.effectFont,
+				this.copy
 			);
 		} else {
 			this.targetOrbitView.setCentralBody(centralBody);
@@ -621,7 +632,8 @@ export class PlanetRenderer {
 				event,
 				this.worldSpanMeters,
 				this.effectFont,
-				this.layout
+				this.layout,
+				this.copy
 			));
 			// この入口はMatchControllerが確定したActual event専用で、Predictionからは呼ばれません。
 			this.scene.asset.getAudioById("se").play();

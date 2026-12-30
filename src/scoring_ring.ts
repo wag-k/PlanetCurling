@@ -1,4 +1,5 @@
 import {GameBalance} from "./game_balance";
+import {GameText} from "./language";
 
 /** Target Orbitと位置得点境界の意味を色以外でも識別する種類です。 */
 export enum ScoringRingKind {
@@ -46,7 +47,7 @@ export class ScoringRingDefinition {
 }
 
 /** GameBalanceの現在値だけから、内側から外側へ並ぶ7本の位置ガイドを生成します。 */
-export function createScoringRingDefinitions(): ScoringRingDefinition[] {
+export function createScoringRingDefinitions(copy: GameText = new GameText()): ScoringRingDefinition[] {
 	const target: number = GameBalance.TargetOrbitRadiusMetres;
 	const three: number = GameBalance.ThreePointOrbitErrorMetres;
 	const two: number = GameBalance.TwoPointOrbitErrorMetres;
@@ -55,9 +56,9 @@ export function createScoringRingDefinitions(): ScoringRingDefinition[] {
 		new ScoringRingDefinition(target - one, ScoringRingKind.OnePointBoundary, "", "#96a4ce", 2, 3),
 		new ScoringRingDefinition(target - two, ScoringRingKind.TwoPointBoundary, "", "#c2cfff", 3, 2),
 		new ScoringRingDefinition(target - three, ScoringRingKind.ThreePointBoundary, "", "#ffcf59", 4, 1),
-		new ScoringRingDefinition(target, ScoringRingKind.Target, "TARGET", "#64f5fc", 5, 1),
-		new ScoringRingDefinition(target + three, ScoringRingKind.ThreePointBoundary, "3 PT", "#ffcf59", 4, 1),
-		new ScoringRingDefinition(target + two, ScoringRingKind.TwoPointBoundary, "2 PT", "#c2cfff", 3, 2),
-		new ScoringRingDefinition(target + one, ScoringRingKind.OnePointBoundary, "1 PT", "#96a4ce", 2, 3)
+		new ScoringRingDefinition(target, ScoringRingKind.Target, copy.t("TARGET", "目標軌道"), "#64f5fc", 5, 1),
+		new ScoringRingDefinition(target + three, ScoringRingKind.ThreePointBoundary, copy.t("3 PT", "3点"), "#ffcf59", 4, 1),
+		new ScoringRingDefinition(target + two, ScoringRingKind.TwoPointBoundary, copy.t("2 PT", "2点"), "#c2cfff", 3, 2),
+		new ScoringRingDefinition(target + one, ScoringRingKind.OnePointBoundary, copy.t("1 PT", "1点"), "#96a4ce", 2, 3)
 	];
 }

@@ -2,7 +2,9 @@ var cpu_turn_controller_1 = require("./cpu_turn_controller");
 var game_balance_1 = require("./game_balance");
 var game_hud_view_1 = require("./game_hud_view");
 var game_mode_view_1 = require("./game_mode_view");
+var game_presentation_1 = require("./game_presentation");
 var game_session_1 = require("./game_session");
+var language_1 = require("./language");
 var match_controller_1 = require("./match_controller");
 var pause_view_1 = require("./pause_view");
 var physics_integrator_1 = require("./physics_integrator");
@@ -14,29 +16,34 @@ var rules_state_1 = require("./rules_state");
 var score_details_view_1 = require("./score_details_view");
 var setting_1 = require("./setting");
 var simulation_runner_1 = require("./simulation_runner");
+var ui_1 = require("./ui");
 var universe_1 = require("./universe");
 /** PlanetCurlingのScene構築とController / Renderer / HUDの接続だけを担当します。 */
 function main(_param) {
     var scene = new g.Scene({
         game: g.game, assetIds: ["titleSpace", "titleLogo", "orbs", "planets", "asteroids", "nebula", "se"]
     });
-    var font = new g.DynamicFont({ game: g.game, fontFamily: ["Arial", "sans-serif"], size: 40 });
-    var bold = new g.DynamicFont({ game: g.game, fontFamily: ["Arial", "sans-serif"], fontWeight: "bold", size: 48 });
-    scene.onLoad.add(function () {
+    var fontFamily = ["Arial", "Meiryo", "Hiragino Sans", "Noto Sans JP", "sans-serif"];
+    var font = new g.DynamicFont({ game: g.game, fontFamily: fontFamily, size: 40 });
+    var bold = new g.DynamicFont({ game: g.game, fontFamily: fontFamily, fontWeight: "bold", size: 48 });
+    var sessionConfig = new game_session_1.GameSessionConfig();
+    var visibility = new game_presentation_1.TrajectoryVisibility();
+    /** 言語変更はタイトルでのみ可能です。ゲームの設定と読み込み済みの素材は引き継ぎます。 */
+    function createScreen(language, save) {
+        language_1.applyLanguage(language, save);
         var layout = responsive_layout_1.calculateCurrentLayout(g.game.width, g.game.height);
+        var screen = new ui_1.GameScreen(scene, layout, font, bold, new language_1.GameText(language));
         var runner = new simulation_runner_1.SimulationRunner(new physics_world_1.PhysicsWorld(), physics_integrator_1.createPhysicsIntegrator(setting_1.Setting.IntegratorKind), setting_1.Setting.PhysicsStepSeconds);
         var matchController = new match_controller_1.MatchController(runner);
-        var renderer = new rendering_1.PlanetRenderer(scene, game_balance_1.GameBalance.WorldSpanMeters, layout, bold);
+        var renderer = new rendering_1.PlanetRenderer(screen, game_balance_1.GameBalance.WorldSpanMeters, visibility);
         var universe = new universe_1.Universe(matchController, renderer, game_balance_1.GameBalance.WorldSpanMeters, g.game.width);
-        var sessionConfig = new game_session_1.GameSessionConfig();
         var cpuTurnController = new cpu_turn_controller_1.CpuTurnController(sessionConfig, matchController, universe.trajectoryPredictor, game_balance_1.GameBalance.WorldSpanMeters, g.game.width);
-        var guideLayer = new g.E({ scene: scene });
-        scene.append(guideLayer);
+        var guideLayer = new g.E({ scene: scene, parent: screen });
         var launchGuide = new rendering_1.LaunchGuideView(scene, guideLayer, function () { return matchController.state === match_controller_1.MatchState.Aiming
             && (cpuTurnController.isHumanStoneInputAllowed
                 || cpuTurnController.state === cpu_turn_controller_1.CpuTurnState.Previewing)
             ? matchController.activeStone : undefined; }, game_balance_1.GameBalance.WorldSpanMeters, layout);
-        var hud = new game_hud_view_1.GameHudView(scene, font, bold, matchController, renderer.trajectoryVisibility, layout, sessionConfig, cpuTurnController);
+        var hud = new game_hud_view_1.GameHudView(screen, matchController, visibility, sessionConfig, cpuTurnController);
         /** activeStoneだけへドラッグ入力とreleaseを接続します。 */
         function bindStoneInput(stone, view) {
             if (view.inputEntity === undefined)
@@ -87,14 +94,20 @@ function main(_param) {
             synchronizeStoneViews();
             renderer.update();
         }
-        var modeSelection = new game_mode_view_1.GameModeSelectionView(scene, bold, layout, sessionConfig, function () {
+        var modeSelection = new game_mode_view_1.GameModeSelectionView(screen, sessionConfig, function () {
             cpuTurnController.reset();
             universe.newGame(sessionConfig.setup);
             rebuildPlanetViews();
+        }, function () {
+            // 複数指で言語ボタンを押したまま対戦や別の画面へ移った場合は切り替えません。
+            if (!modeSelection.isVisible || modeSelection.setup.isVisible || rulesGate.visibility.isVisible)
+                return;
+            screen.destroy();
+            createScreen(language === "ja" ? "en" : "ja", true);
         });
-        var rulesOverlay = new rules_overlay_view_1.RulesOverlayView(scene, font, bold, layout, matchController.scoreEvaluator);
-        var scoreDetailsOverlay = new score_details_view_1.ScoreDetailsOverlayView(scene, font, bold, layout, matchController);
-        var pause = new pause_view_1.PauseView(scene, font, bold, layout, function () {
+        var rulesOverlay = new rules_overlay_view_1.RulesOverlayView(screen, matchController.scoreEvaluator);
+        var scoreDetailsOverlay = new score_details_view_1.ScoreDetailsOverlayView(screen, matchController);
+        var pause = new pause_view_1.PauseView(screen, function () {
             modeSelection.show();
             cpuTurnController.reset();
             universe.newGame(sessionConfig.setup);
@@ -102,7 +115,7 @@ function main(_param) {
             launchGuide.modified();
             hud.update();
         });
-        var orientationNotice = new game_hud_view_1.OrientationNoticeView(scene, bold, layout);
+        var orientationNotice = new game_hud_view_1.OrientationNoticeView(screen);
         var rulesGate = new rules_state_1.RulesInteractionGate(new rules_state_1.ModalVisibilityGroup([
             rulesOverlay,
             scoreDetailsOverlay,
@@ -127,10 +140,10 @@ function main(_param) {
             });
         });
         hud.predictionButton.onPointDown.add(function () {
-            rulesGate.runHumanInput(function () { return renderer.trajectoryVisibility.togglePrediction(); });
+            rulesGate.runHumanInput(function () { return visibility.togglePrediction(); });
         });
         hud.trailsButton.onPointDown.add(function () {
-            rulesGate.runHumanInput(function () { return renderer.trajectoryVisibility.toggleTrails(); });
+            rulesGate.runHumanInput(function () { return visibility.toggleTrails(); });
         });
         hud.scoreDetailsButton.onPointDown.add(function () {
             rulesGate.runHumanInput(function () { return scoreDetailsOverlay.show(); });
@@ -144,7 +157,7 @@ function main(_param) {
         modeSelection.howToPlayButton.onPointDown.add(function () { return rulesOverlay.show(sessionConfig.setup); });
         rebuildPlanetViews();
         hud.update();
-        scene.onUpdate.add(function () {
+        screen.onUpdate.add(function () {
             orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible
                 || pause.isVisible || modeSelection.setup.isVisible);
             rulesGate.runFrame(function () {
@@ -160,7 +173,8 @@ function main(_param) {
                 hud.update();
             });
         });
-    });
+    }
+    scene.onLoad.add(function () { return createScreen(language_1.initialLanguage(), false); });
     g.game.pushScene(scene);
 }
 module.exports = main;

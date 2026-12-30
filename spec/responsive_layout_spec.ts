@@ -209,6 +209,10 @@ describe("ResponsiveLayout", (): void => {
 			layout.vsCpuButtonRect, layout.localTwoPlayerButtonRect, layout.howToPlayButtonRect
 		];
 		expect(layout.screenRect.contains(layout.logoRect)).toBe(true);
+		expect(layout.screenRect.contains(layout.languageButtonRect)).toBe(true);
+		expect(layout.languageButtonRect.x).toBeGreaterThan(layout.logoRect.right);
+		expect(layout.languageButtonRect.height).toBeGreaterThanOrEqual(64);
+		expect(layout.languageButtonRect.bottom).toBeLessThan(layout.setup.open.y);
 		buttons.forEach((rect, index): void => {
 			expect(rect.height).toBeGreaterThanOrEqual(64);
 			expect(rect.y).toBeGreaterThan(layout.logoRect.bottom);

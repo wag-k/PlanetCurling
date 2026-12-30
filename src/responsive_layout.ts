@@ -201,6 +201,8 @@ export class ResponsiveLayout {
 	readonly modeSelectionOverlayRect: LayoutRect;
 	/** タイトルロゴの透過余白込みの配置領域です。 */
 	readonly logoRect: LayoutRect;
+	/** 日本語と英語を切り替えるタイトルのボタンです。 */
+	readonly languageButtonRect: LayoutRect;
 	/** Mode SelectionのVs CPU開始タッチ領域です。 */
 	readonly vsCpuButtonRect: LayoutRect;
 	/** Mode SelectionのEasy難易度タッチ領域です。 */
@@ -350,6 +352,7 @@ export class ResponsiveLayout {
 		this.modeSelectionOverlayRect = new LayoutRect(54, 24, 444, logicalHeight - 48);
 		const menu: LayoutRect = this.modeSelectionOverlayRect;
 		this.logoRect = menu.area(-24, 0, 504, 206);
+		this.languageButtonRect = this.screenRect.area(548, 28, 184, 70);
 		const levelWidth: number = (menu.width - 2 * buttonGap) / 3;
 		this.easyDifficultyButtonRect = menu.area(0, 276, levelWidth, 68);
 		this.normalDifficultyButtonRect = menu.area(levelWidth + buttonGap, 276, levelWidth, 68);

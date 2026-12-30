@@ -1,4 +1,26 @@
+import {GameText} from "./language";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
+
+/** 同じ言語で表示する全レイヤーの親です。言語変更時に描画と更新をまとめて破棄できます。 */
+export class GameScreen extends g.E {
+	/** 比較・対戦・説明画面で共通の論理座標です。 */
+	readonly layout: ResponsiveLayout;
+	/** 本文のフォントです。 */
+	readonly font: g.Font;
+	/** 見出しと操作ボタンのフォントです。 */
+	readonly bold: g.Font;
+	/** この画面で使用する日英の文言です。 */
+	readonly copy: GameText;
+
+	/** フォントと画像は同じシーンのまま、表示ツリーだけを生成します。 */
+	constructor(scene: g.Scene, layout: ResponsiveLayout, font: g.Font, bold: g.Font, copy: GameText) {
+		super({scene, parent: scene, width: layout.logicalWidth, height: layout.logicalHeight});
+		this.layout = layout;
+		this.font = font;
+		this.bold = bold;
+		this.copy = copy;
+	}
+}
 
 /** タイトル・対戦・ルールで共用する文字色と背景色です。 */
 export const palette = {
@@ -108,14 +130,15 @@ export class ModalFrame {
 	readonly title: g.Label;
 
 	/** 画面外周までタップを遮り、背面のHUDを誤操作しないようにします。 */
-	constructor(scene: g.Scene, bold: g.Font, layout: ResponsiveLayout, box: LayoutRect, close: LayoutRect, onClose: () => void) {
-		const root = this.root = new g.E({scene, parent: scene, width: layout.logicalWidth, height: layout.logicalHeight, touchable: true});
+	constructor(screen: GameScreen, box: LayoutRect, close: LayoutRect, onClose: () => void) {
+		const {scene, layout, bold, copy} = screen;
+		const root = this.root = new g.E({scene, parent: screen, width: screen.width, height: screen.height, touchable: true});
 		new g.FilledRect({scene, parent: root, width: root.width, height: root.height, cssColor: "#01051c", opacity: 0.86});
 		new Panel(root, box, palette.space);
 		new g.FilledRect({scene, parent: root, x: box.x + 32, y: box.y + 30, height: 40, width: 6, cssColor: palette.gold});
 		const heading: LayoutRect = box.area(56, 12, close.x - box.x - 80, 72);
 		this.title = label(root, bold, heading, "", layout.rulesTitleFontSize, palette.white, "left");
-		new ActionButton(root, bold, close, "CLOSE", layout.buttonFontSize).onPointDown.add(onClose);
+		new ActionButton(root, bold, close, copy.t("CLOSE", "閉じる"), layout.buttonFontSize).onPointDown.add(onClose);
 		root.hide();
 	}
 }

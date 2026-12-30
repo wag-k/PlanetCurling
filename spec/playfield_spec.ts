@@ -277,6 +277,51 @@ describe("PlanetCurling playfield", (): void => {
 		expect(stoneInputs()).toHaveLength(1);
 	});
 
+	it("言語だけを切り替え、選んだ年数・惑星・難易度を保って日本語で対戦できる", (): void => {
+		tap(context, client, layout.hardDifficultyButtonRect);
+		tap(context, client, layout.setup.open);
+		chooseYears(30);
+		choosePlanet(1, true);
+		chooseStage(3);
+		tap(context, client, layout.setup.apply);
+		tap(context, client, layout.languageButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["English", "対戦設定", "小惑星帯", "30年", "CPU対戦", "ふたりで対戦"]));
+		expect(texts()).not.toContain("LOCAL 2P");
+		tap(context, client, layout.setup.open);
+		expect(texts()).toEqual(expect.arrayContaining(["1投の年数", "質量", "初速", "赤  /  ミント", "太陽質量 1.6倍"]));
+		tap(context, client, layout.setup.cancel);
+		expect(readPlayInstructions(layout.howToPlayButtonRect)).toContain("30年進みます");
+		tap(context, client, layout.vsCpuButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["CPU戦  /  むずかしい", "あなたの番", "中断", "目標軌道", "3点", "赤1    -"]));
+		tap(context, client, layout.predictionButtonRect);
+		expect(texts()).toContain("予測線  非表示");
+		tap(context, client, layout.scoreDetailsButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["得点の内訳   /   第1エンド", "位置のずれ", "実効誤差", "青3"]));
+		tap(context, client, layout.scoreDetailsCloseButtonRect);
+		tap(context, client, layout.pauseButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["試合を中断中", "再開", "試合を終了してタイトルへ"]));
+		tap(context, client, layout.quitButtonRect);
+		tap(context, client, layout.languageButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["日本語", "ASTEROID BELT", "30 YR"]));
+		expect(texts()).not.toContain("対戦設定");
+		expect(scene.children).toHaveLength(1);
+		tap(context, client, layout.vsCpuButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["VS CPU   /   HARD", "PREDICTION  OFF", "TRAILS  ON"]));
+		expect(stoneInputs()).toHaveLength(1);
+	});
+
+	it("言語ボタンを押したまま別の指で試合を始めても対戦を破棄しない", (): void => {
+		const button = layout.languageButtonRect;
+		client.sendPointDown(button.x + 20, button.y + 20, 2);
+		context.step();
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		const input = stoneInputs()[0];
+		client.sendPointUp(button.x + 20, button.y + 20, 2);
+		context.step();
+		expect(texts()).toContain("RED TURN");
+		expect(stoneInputs()).toEqual([input]);
+	});
+
 	it("設定で年数を変更するとタイトル・ルール・予測・進行・次の手番に反映する", (): void => {
 		const setup = layout.setup;
 		expect(texts()).toContain("20 YR");

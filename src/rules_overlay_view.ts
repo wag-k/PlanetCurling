@@ -1,3 +1,4 @@
+import {GameText} from "./language";
 import {Player} from "./match_controller";
 import {MatchSetup, PlanetType} from "./match_setup";
 import {orb} from "./orb_view";
@@ -6,18 +7,18 @@ import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
 import {RuleLine, RuleLineStyle, RulePage, RuleSection, RulesContent} from "./rules_content";
 import {RulesOverlayState} from "./rules_state";
 import {Setting} from "./setting";
-import {ActionButton, label, line, ModalFrame, palette, Panel, predictionEnd, setLabel} from "./ui";
+import {ActionButton, GameScreen, label, line, ModalFrame, palette, Panel, predictionEnd, setLabel} from "./ui";
 
 /** 引っ張る方向と発射方向を示す模式図です。実機の予測や物理演算を呼びません。 */
 class LaunchDiagram extends g.CacheableE {
 	/** 同じ盤面用アセットをサンプルの投球にも使います。 */
-	constructor(parent: g.E, rect: LayoutRect, bold: g.Font, size: number, type: PlanetType) {
+	constructor(parent: g.E, rect: LayoutRect, bold: g.Font, size: number, type: PlanetType, copy: GameText) {
 		super({scene: parent.scene, parent, x: rect.x, y: rect.y, width: rect.width, height: rect.height});
 		const half: number = rect.width / 2;
 		orb(this, 72, Player.Red, half, rect.height / 2, type);
 		const captions = new LayoutRect(0, rect.height / 2 + 24, half - 64, 40);
-		label(this, bold, captions, "PULL", size, palette.muted);
-		label(this, bold, captions.area(half + 64, 0, captions.width, captions.height), "LAUNCH", size, palette.gold);
+		label(this, bold, captions, copy.t("PULL", "引く"), size, palette.muted);
+		label(this, bold, captions.area(half + 64, 0, captions.width, captions.height), copy.t("LAUNCH", "投球"), size, palette.gold);
 	}
 
 	/** 左へドラッグすると右へ飛ぶ関係を、矢印と予測点で示します。 */
@@ -63,18 +64,22 @@ export class RulesOverlayView {
 	private readonly bold: g.Font;
 	/** 本文と図解の領域です。 */
 	private readonly layout: ResponsiveLayout;
+	/** 図と本文で共有する言語です。 */
+	private readonly copy: GameText;
 
 	/** モーダルを閉じたときに背面へタップが漏れないよう、操作を枠内にまとめます。 */
-	constructor(scene: g.Scene, font: g.Font, bold: g.Font, layout: ResponsiveLayout, evaluator: OrbitScoreEvaluator) {
+	constructor(screen: GameScreen, evaluator: OrbitScoreEvaluator) {
+		const {layout, font, bold, copy} = screen;
+		this.copy = copy;
 		this.layout = layout;
 		this.font = font;
 		this.bold = bold;
 		this.evaluator = evaluator;
-		this.state = new RulesOverlayState(RulesContent.createDefault(evaluator));
-		this.frame = new ModalFrame(scene, bold, layout, layout.rulesOverlayRect, layout.rulesCloseButtonRect, (): void => this.close());
+		this.state = new RulesOverlayState(RulesContent.createDefault(evaluator, this.setup.shotDurationSeconds, copy));
+		this.frame = new ModalFrame(screen, layout.rulesOverlayRect, layout.rulesCloseButtonRect, (): void => this.close());
 		const root = this.frame.root;
-		this.previous = new ActionButton(root, bold, layout.rulesPreviousButtonRect, "PREV", layout.buttonFontSize);
-		this.next = new ActionButton(root, bold, layout.rulesNextButtonRect, "NEXT", layout.buttonFontSize);
+		this.previous = new ActionButton(root, bold, layout.rulesPreviousButtonRect, copy.t("PREV", "前へ"), layout.buttonFontSize);
+		this.next = new ActionButton(root, bold, layout.rulesNextButtonRect, copy.t("NEXT", "次へ"), layout.buttonFontSize);
 		this.page = label(root, bold, layout.rulesPageIndicatorRect, "", layout.rulesHeadingFontSize, palette.muted);
 		this.previous.onPointDown.add((): void => {
 			this.state.movePrevious();
@@ -97,7 +102,7 @@ export class RulesOverlayView {
 			this.pages.forEach((page): void => page.destroy());
 			this.pages.length = 0;
 			this.setup = setup;
-			this.state = new RulesOverlayState(RulesContent.createDefault(this.evaluator, setup.shotDurationSeconds));
+			this.state = new RulesOverlayState(RulesContent.createDefault(this.evaluator, setup.shotDurationSeconds, this.copy));
 		}
 		this.state.show();
 		this.renderPage();
@@ -141,13 +146,13 @@ export class RulesOverlayView {
 			this.sections(root, inside, page.sections.slice(3));
 		} else if (index === 2) {
 			this.sections(root, left, page.sections.slice(0, 2));
-			new LaunchDiagram(root, inside.row(0, 182), this.bold, this.layout.rulesBodyFontSize, this.setup.red);
+			new LaunchDiagram(root, inside.row(0, 182), this.bold, this.layout.rulesBodyFontSize, this.setup.red, this.copy);
 			this.sections(root, inside.row(196, inside.height - 196), page.sections.slice(2));
 		} else {
 			this.sections(root, left, page.sections.slice(0, 3));
 			orb(root, 90, Player.Red, inside.x + 88, inside.y + 96, this.setup.red);
 			orb(root, 90, Player.Blue, inside.right - 88, inside.y + 96, this.setup.blue);
-			label(root, this.bold, inside.row(62, 64), "VS", this.layout.rulesTitleFontSize, palette.gold);
+			label(root, this.bold, inside.row(62, 64), this.copy.t("VS", "対"), this.layout.rulesTitleFontSize, palette.gold);
 			this.sections(root, inside.row(200, inside.height - 200), page.sections.slice(3));
 		}
 		return root;
@@ -157,16 +162,16 @@ export class RulesOverlayView {
 	private drawOrder(root: g.E, area: LayoutRect): void {
 		const count: number = Setting.ShotsPerPlayerPerEnd * 2;
 		const column: number = area.width / count;
-		label(root, this.bold, area.row(6, 42), "THROW ORDER", this.layout.rulesHeadingFontSize, palette.ice);
+		label(root, this.bold, area.row(6, 42), this.copy.t("THROW ORDER", "投球順"), this.layout.rulesHeadingFontSize, palette.ice);
 		[Player.Red, Player.Blue].forEach((first: Player, index: number): void => {
 			const row: LayoutRect = area.row(68 + index * 192, 164);
-			label(root, this.bold, row.row(0, 42), "END " + (index + 1), this.layout.rulesBodyFontSize, palette.gold);
+			label(root, this.bold, row.row(0, 42), this.copy.end(index + 1), this.layout.rulesBodyFontSize, palette.gold);
 			for (let i: number = 0; i < count; ++i) {
 				const red: boolean = (i % 2 === 0) === (first === Player.Red);
 				const x: number = Math.round(column * i);
 				orb(root, 58, red ? Player.Red : Player.Blue, row.x + x + column / 2, row.y + 85,
 					red ? this.setup.red : this.setup.blue);
-				const name: string = (red ? "R" : "B") + (Math.floor(i / 2) + 1);
+				const name: string = this.copy.stone((red ? "R" : "B") + (Math.floor(i / 2) + 1));
 				label(root, this.bold, row.area(x, 118, column, 34), name, this.layout.rulesBodyFontSize, red ? palette.red : palette.blue);
 			}
 		});

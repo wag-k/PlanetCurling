@@ -35,7 +35,7 @@
 		"use strict";
 		// 出力フォルダ名ではなくゲーム名をタブやブックマークに表示します。
 		document.title = "PlanetCurling";
-		document.documentElement.lang = "en";
+		// htmlのlangは起動時と言語切り替え時にゲーム側の選択へ同期します。
 
 		/** 既存viewport metaへsafe area利用を追加し、重複metaは生成しません。 */
 		function enableViewportFit() {
