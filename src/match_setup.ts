@@ -58,8 +58,10 @@ export class MatchSetup {
 	readonly shotYears: number;
 
 	/** 1試合を通じて共通の設定です。進行不能な年数は試合開始前に拒否します。 */
-	constructor(red: PlanetType = planetTypes[0], blue: PlanetType = planetTypes[0],
-													stage: Stage = defaultStage, shotYears: number = Setting.DefaultShotYears) {
+	constructor(
+		red: PlanetType = planetTypes[0], blue: PlanetType = planetTypes[0],
+		stage: Stage = defaultStage, shotYears: number = Setting.DefaultShotYears
+	) {
 		if (Setting.ShotYearOptions.indexOf(shotYears) < 0) throw new Error("選択できない進行年数です。");
 		this.red = red;
 		this.blue = blue;
@@ -70,6 +72,12 @@ export class MatchSetup {
 	/** 予測、本番、CPU候補で共通の1投の物理計算時間（秒）です。 */
 	get shotDurationSeconds(): number {
 		return this.shotYears * Setting.SecondsPerYear;
+	}
+
+	/** 編集した項目だけを置き換え、他の選択と適用済みの設定を保ちます。 */
+	withChanges(changes: Partial<Pick<MatchSetup, "red" | "blue" | "stage" | "shotYears">>): MatchSetup {
+		return new MatchSetup(changes.red || this.red, changes.blue || this.blue, changes.stage || this.stage,
+			changes.shotYears === undefined ? this.shotYears : changes.shotYears);
 	}
 }
 

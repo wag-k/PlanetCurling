@@ -3,6 +3,7 @@ import {Player} from "./match_controller";
 import {MatchSetup, PlanetType, planetTypes, Stage, stages} from "./match_setup";
 import {asteroid, orb, OrbHalo, setOrbType} from "./orb_view";
 import {LayoutRect, ResponsiveLayout, SetupLayout} from "./responsive_layout";
+import {Setting} from "./setting";
 import {ActionButton, label, line, palette, Panel, setLabel} from "./ui";
 
 /** タイトルで現在の組み合わせを示す、設定画面への入口です。 */
@@ -13,6 +14,8 @@ class SetupButton extends Panel {
 	private readonly blue: g.Sprite;
 	/** 適用済みのステージ名です。 */
 	private readonly stage: g.Label;
+	/** 適用済みの1投の長さです。 */
+	private readonly years: g.Label;
 
 	/** チーム色はゲーム中と同じ縁で示します。 */
 	constructor(parent: g.E, font: g.Font, rect: LayoutRect) {
@@ -26,8 +29,9 @@ class SetupButton extends Panel {
 		this.red = face(Player.Red, 52);
 		this.blue = face(Player.Blue, 118);
 		const text = new LayoutRect(172, 10, rect.width - 230, 80);
-		label(this, font, text.row(0, 42), "PLANETS & STAGE", 28, palette.white, "left");
-		this.stage = label(this, font, text.row(42, 34), "", 22, palette.ice, "left");
+		label(this, font, text.row(0, 42), "MATCH SETTINGS", 28, palette.white, "left");
+		this.stage = label(this, font, text.area(0, 42, text.width - 82, 34), "", 21, palette.ice, "left");
+		this.years = label(this, font, text.area(text.width - 78, 42, 78, 34), "", 21, palette.gold, "right");
 	}
 
 	/** 設定を適用したときだけサムネイルとステージを更新します。 */
@@ -35,6 +39,7 @@ class SetupButton extends Panel {
 		setOrbType(this.red, Player.Red, setup.red);
 		setOrbType(this.blue, Player.Blue, setup.blue);
 		setLabel(this.stage, setup.stage.name);
+		setLabel(this.years, setup.shotYears + " YR");
 	}
 
 	/** タップで別画面が開くことを示す矢印です。 */
@@ -103,6 +108,8 @@ export class SetupView {
 	private readonly assignments: Array<[ActionButton, ActionButton]> = [];
 	/** ステージ選択ボタンです。 */
 	private readonly cards: StageButton[] = [];
+	/** 全ステージで共通の進行年数ボタンです。 */
+	private readonly years: ActionButton[] = [];
 	/** 選んだステージで何が変わるかを説明します。 */
 	private readonly hint: g.Label;
 	/** 確定前に確認できるチームと種類の組み合わせです。 */
@@ -120,9 +127,15 @@ export class SetupView {
 		new g.Sprite({scene, parent: root, src: scene.asset.getImageById("titleSpace")});
 		new g.FilledRect({scene, parent: root, width: parent.width, height: parent.height, cssColor: palette.space, opacity: 0.85});
 		const header = areas.header;
-		label(root, font, header.area(0, 0, 400, header.height), "PLANETS & STAGE", layout.rulesTitleFontSize, palette.white, "left");
-		label(root, font, header.area(416, 0, header.width - 416, header.height),
-			"Pick a planet for each team. Blue also sets the CPU's planet.", layout.bodyFontSize, palette.muted, "right");
+		label(root, font, header.area(0, 0, 460, header.height), "MATCH SETTINGS", layout.rulesTitleFontSize, palette.white, "left");
+		label(root, font, header.area(460, 0, header.width - areas.years.width - 484, header.height),
+			"YEARS PER SHOT", layout.bodyFontSize, palette.gold, "right");
+		Setting.ShotYearOptions.forEach((years, i): void => {
+			const area = areas.column(areas.years, i, Setting.ShotYearOptions.length);
+			const button = new ActionButton(root, font, area, String(years), layout.turnFontSize);
+			button.onPointDown.add((): void => this.select(this.draft.withChanges({shotYears: years})));
+			this.years.push(button);
+		});
 
 		const legend = areas.legend;
 		label(root, font, legend.row(24, 34), "RELATIVE TO", layout.statusFontSize, palette.muted, "left");
@@ -140,7 +153,7 @@ export class SetupView {
 		stages.forEach((stage, i): void => {
 			const rect = areas.column(areas.stages, i, stages.length);
 			const button = new StageButton(root, font, rect, stage, layout.statusFontSize);
-			button.onPointDown.add((): void => this.select(new MatchSetup(this.draft.red, this.draft.blue, stage)));
+			button.onPointDown.add((): void => this.select(this.draft.withChanges({stage})));
 			this.cards.push(button);
 		});
 		[palette.red, palette.blue].forEach((color, i): void => {
@@ -197,14 +210,15 @@ export class SetupView {
 		});
 		const red = new ActionButton(root, font, areas.teamButton(card, true), "RED", layout.statusFontSize);
 		const blue = new ActionButton(root, font, areas.teamButton(card, false), "BLUE", layout.statusFontSize);
-		red.onPointDown.add((): void => this.select(new MatchSetup(type, this.draft.blue, this.draft.stage)));
-		blue.onPointDown.add((): void => this.select(new MatchSetup(this.draft.red, type, this.draft.stage)));
+		red.onPointDown.add((): void => this.select(this.draft.withChanges({red: type})));
+		blue.onPointDown.add((): void => this.select(this.draft.withChanges({blue: type})));
 		this.assignments.push([red, blue]);
 	}
 
 	/** 赤と青が同じ惑星を選んでも両方のチェックを残します。 */
 	private select(setup: MatchSetup): void {
 		this.draft = setup;
+		this.years.forEach((button, i): void => button.setStyle(setup.shotYears === Setting.ShotYearOptions[i] ? "selected" : "normal"));
 		this.assignments.forEach(([red, blue], i): void => {
 			this.tint(red, setup.red === planetTypes[i], palette.red);
 			this.tint(blue, setup.blue === planetTypes[i], palette.blue);

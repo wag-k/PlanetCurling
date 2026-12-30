@@ -247,6 +247,11 @@
 			"type": "script",
 			"path": "script/setup_view.js",
 			"global": true
+		},
+		"pause_view": {
+			"type": "script",
+			"path": "script/pause_view.js",
+			"global": true
 		}
 	},
 	"moduleMainScripts": {},

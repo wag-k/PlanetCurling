@@ -4,11 +4,11 @@ var game_hud_view_1 = require("./game_hud_view");
 var game_mode_view_1 = require("./game_mode_view");
 var game_session_1 = require("./game_session");
 var match_controller_1 = require("./match_controller");
+var pause_view_1 = require("./pause_view");
 var physics_integrator_1 = require("./physics_integrator");
 var physics_world_1 = require("./physics_world");
 var rendering_1 = require("./rendering");
 var responsive_layout_1 = require("./responsive_layout");
-var rules_content_1 = require("./rules_content");
 var rules_overlay_view_1 = require("./rules_overlay_view");
 var rules_state_1 = require("./rules_state");
 var score_details_view_1 = require("./score_details_view");
@@ -26,7 +26,6 @@ function main(_param) {
         var layout = responsive_layout_1.calculateCurrentLayout(g.game.width, g.game.height);
         var runner = new simulation_runner_1.SimulationRunner(new physics_world_1.PhysicsWorld(), physics_integrator_1.createPhysicsIntegrator(setting_1.Setting.IntegratorKind), setting_1.Setting.PhysicsStepSeconds);
         var matchController = new match_controller_1.MatchController(runner);
-        var rulesState = new rules_state_1.RulesOverlayState(rules_content_1.RulesContent.createDefault(matchController.scoreEvaluator));
         var renderer = new rendering_1.PlanetRenderer(scene, game_balance_1.GameBalance.WorldSpanMeters, layout, bold);
         var universe = new universe_1.Universe(matchController, renderer, game_balance_1.GameBalance.WorldSpanMeters, g.game.width);
         var sessionConfig = new game_session_1.GameSessionConfig();
@@ -72,7 +71,7 @@ function main(_param) {
                 }
                 view.setVisible(!stone.isAbsorbed);
                 view.setInputActive(matchController.activeStone === stone && !stone.isAbsorbed
-                    && !modeSelection.isVisible && !rulesOverlay.isVisible && !scoreDetailsOverlay.isVisible
+                    && !modeSelection.isVisible && !rulesGate.visibility.isVisible
                     && cpuTurnController.isHumanStoneInputAllowed);
                 // 人間とCPUの投球確定を同じ場所で拾い、モーダル中は演出も進めません。
                 if (stone.isReleased && !stone.isAbsorbed)
@@ -93,12 +92,21 @@ function main(_param) {
             universe.newGame(sessionConfig.setup);
             rebuildPlanetViews();
         });
-        var rulesOverlay = new rules_overlay_view_1.RulesOverlayView(scene, font, bold, layout, rulesState);
+        var rulesOverlay = new rules_overlay_view_1.RulesOverlayView(scene, font, bold, layout, matchController.scoreEvaluator);
         var scoreDetailsOverlay = new score_details_view_1.ScoreDetailsOverlayView(scene, font, bold, layout, matchController);
+        var pause = new pause_view_1.PauseView(scene, font, bold, layout, function () {
+            modeSelection.show();
+            cpuTurnController.reset();
+            universe.newGame(sessionConfig.setup);
+            rebuildPlanetViews();
+            launchGuide.modified();
+            hud.update();
+        });
         var orientationNotice = new game_hud_view_1.OrientationNoticeView(scene, bold, layout);
         var rulesGate = new rules_state_1.RulesInteractionGate(new rules_state_1.ModalVisibilityGroup([
             rulesOverlay,
             scoreDetailsOverlay,
+            pause,
             orientationNotice
         ]));
         hud.result.rematchButton.onPointDown.add(function () {
@@ -130,11 +138,15 @@ function main(_param) {
         hud.rulesButton.onPointDown.add(function () {
             rulesGate.runHumanInput(function () { return rulesOverlay.show(matchController.setup); });
         });
+        hud.pauseButton.onPointDown.add(function () {
+            rulesGate.runHumanInput(function () { return pause.show(); });
+        });
         modeSelection.howToPlayButton.onPointDown.add(function () { return rulesOverlay.show(sessionConfig.setup); });
         rebuildPlanetViews();
         hud.update();
         scene.onUpdate.add(function () {
-            orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible || modeSelection.setup.isVisible);
+            orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible
+                || pause.isVisible || modeSelection.setup.isVisible);
             rulesGate.runFrame(function () {
                 if (modeSelection.isVisible)
                     return;

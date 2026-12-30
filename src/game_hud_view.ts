@@ -59,6 +59,8 @@ export class GameHudView {
 	readonly trailsButton: ActionButton;
 	/** 共通ルールを開きます。 */
 	readonly rulesButton: ActionButton;
+	/** CPU思考中も押せる中断ボタンです。 */
+	readonly pauseButton: ActionButton;
 	/** 現在Endの内訳を開きます。 */
 	readonly scoreDetailsButton: ActionButton;
 	/** 試合情報の読み取り元です。 */
@@ -112,8 +114,9 @@ export class GameHudView {
 		new g.FilledRect({scene, parent: root, x: hud.x, y: hud.y, width: hud.width, height: hud.height, cssColor: palette.space});
 		new g.FilledRect({scene, parent: root, x: hud.x, y: hud.y, width: 2, height: hud.height, cssColor: palette.edge});
 		const header: LayoutRect = layout.matchHeaderRect;
-		this.end = label(root, bold, header.area(0, 0, 168, header.height), "", layout.turnFontSize, palette.gold, "left");
-		const modeRect = header.area(168, 0, header.width - 168, header.height);
+		this.end = label(root, bold, header.area(0, 0, 134, header.height), "", layout.buttonFontSize, palette.gold, "left");
+		const modeRect = header.area(146, 0, header.width - 146, header.height);
+		this.pauseButton = new ActionButton(root, bold, layout.pauseButtonRect, "PAUSE", layout.statusFontSize);
 		this.mode = label(root, bold, modeRect, "", layout.statusFontSize, palette.muted, "right");
 		const score: LayoutRect = layout.scoreRect;
 		const width: number = layout.predictionButtonRect.width;
@@ -158,6 +161,8 @@ export class GameHudView {
 		const player: string = red ? "RED" : "BLUE";
 		const color: string = red ? palette.red : palette.blue;
 		const ended: boolean = match.state === MatchState.EndTransition || match.state === MatchState.MatchFinished;
+		if (match.state === MatchState.MatchFinished) this.pauseButton.hide();
+		else this.pauseButton.show();
 		setLabel(this.end, "END " + match.currentEndNumber + " / " + match.endsPerMatch);
 		setLabel(this.mode, vsCpu ? "VS CPU   /   " + formatCpuDifficulty(this.config.cpuDifficulty) : "LOCAL 2P");
 		if (match.state === MatchState.Simulating || match.state !== this.lastState || match.activeStone !== this.lastStone) {

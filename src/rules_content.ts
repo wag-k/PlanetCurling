@@ -60,13 +60,16 @@ export class RulesContent {
 	readonly pages: RulePage[];
 
 	/** 得点定数を重複定義せず、現在のGameBalance / Settingに一致する既定Rulesを生成します。 */
-	static createDefault(scoreEvaluator: OrbitScoreEvaluator = new OrbitScoreEvaluator()): RulesContent {
+	static createDefault(
+		scoreEvaluator: OrbitScoreEvaluator = new OrbitScoreEvaluator(),
+		shotDurationSeconds: number = Setting.SimulationDurationPerShotSeconds
+	): RulesContent {
 		const targetAu: string = RulesContent.formatAu(scoreEvaluator.targetRadiusMetres, 0);
 		const threePointAu: string = RulesContent.formatAu(scoreEvaluator.threePointErrorMetres, 2);
 		const twoPointAu: string = RulesContent.formatAu(scoreEvaluator.twoPointErrorMetres, 2);
 		const onePointAu: string = RulesContent.formatAu(scoreEvaluator.onePointErrorMetres, 2);
 		const velocityYears: string = RulesContent.formatYears(scoreEvaluator.velocityReferenceSeconds);
-		const simulationYears: string = RulesContent.formatYears(Setting.SimulationDurationPerShotSeconds);
+		const simulationYears: string = RulesContent.formatYears(shotDurationSeconds);
 		return new RulesContent([
 			new RulePage("MATCH FORMAT", [
 				new RuleSection("2 ENDS", [
@@ -142,7 +145,7 @@ export class RulesContent {
 					new RuleLine("ABSORBED: 0 points and removed from the gravity field.", RuleLineStyle.Emphasis)
 				]),
 				new RuleSection("CHOOSE YOUR TACTIC", [
-					new RuleLine("Open PLANETS & STAGE before a match."),
+					new RuleLine("Open MATCH SETTINGS before a match."),
 					new RuleLine("Heavy planets push harder. Larger ones hit more easily."),
 					new RuleLine("Launch speed compares the same pull on each planet."),
 					new RuleLine("A heavier Sun curves the path more."),

@@ -4,13 +4,13 @@ import {GameHudView, OrientationNoticeView} from "./game_hud_view";
 import {GameModeSelectionView} from "./game_mode_view";
 import {GameSessionConfig} from "./game_session";
 import {CurlingStone, MatchController, MatchState} from "./match_controller";
+import {PauseView} from "./pause_view";
 import {createPhysicsIntegrator} from "./physics_integrator";
 import {PhysicsWorld} from "./physics_world";
 import {LaunchGuideView, PlanetRenderer, PlanetView} from "./rendering";
 import {calculateCurrentLayout, ResponsiveLayout} from "./responsive_layout";
-import {RulesContent} from "./rules_content";
 import {RulesOverlayView} from "./rules_overlay_view";
-import {ModalVisibilityGroup, RulesInteractionGate, RulesOverlayState} from "./rules_state";
+import {ModalVisibilityGroup, RulesInteractionGate} from "./rules_state";
 import {ScoreDetailsOverlayView} from "./score_details_view";
 import {Setting} from "./setting";
 import {SimulationRunner} from "./simulation_runner";
@@ -29,9 +29,6 @@ function main(_param: g.GameMainParameterObject): void {
 		const runner: SimulationRunner = new SimulationRunner(new PhysicsWorld(),
 			createPhysicsIntegrator(Setting.IntegratorKind), Setting.PhysicsStepSeconds);
 		const matchController: MatchController = new MatchController(runner);
-		const rulesState: RulesOverlayState = new RulesOverlayState(
-			RulesContent.createDefault(matchController.scoreEvaluator)
-		);
 		const renderer: PlanetRenderer = new PlanetRenderer(scene, GameBalance.WorldSpanMeters, layout, bold);
 		const universe: Universe = new Universe(matchController, renderer, GameBalance.WorldSpanMeters, g.game.width);
 		const sessionConfig: GameSessionConfig = new GameSessionConfig();
@@ -93,7 +90,7 @@ function main(_param: g.GameMainParameterObject): void {
 				}
 				view.setVisible(!stone.isAbsorbed);
 				view.setInputActive(matchController.activeStone === stone && !stone.isAbsorbed
-					&& !modeSelection.isVisible && !rulesOverlay.isVisible && !scoreDetailsOverlay.isVisible
+					&& !modeSelection.isVisible && !rulesGate.visibility.isVisible
 					&& cpuTurnController.isHumanStoneInputAllowed);
 				// 人間とCPUの投球確定を同じ場所で拾い、モーダル中は演出も進めません。
 				if (stone.isReleased && !stone.isAbsorbed) view.advanceLaunch();
@@ -121,14 +118,23 @@ function main(_param: g.GameMainParameterObject): void {
 				rebuildPlanetViews();
 			}
 		);
-		const rulesOverlay: RulesOverlayView = new RulesOverlayView(scene, font, bold, layout, rulesState);
+		const rulesOverlay = new RulesOverlayView(scene, font, bold, layout, matchController.scoreEvaluator);
 		const scoreDetailsOverlay: ScoreDetailsOverlayView = new ScoreDetailsOverlayView(
 			scene, font, bold, layout, matchController
 		);
+		const pause = new PauseView(scene, font, bold, layout, (): void => {
+			modeSelection.show();
+			cpuTurnController.reset();
+			universe.newGame(sessionConfig.setup);
+			rebuildPlanetViews();
+			launchGuide.modified();
+			hud.update();
+		});
 		const orientationNotice: OrientationNoticeView = new OrientationNoticeView(scene, bold, layout);
 		const rulesGate: RulesInteractionGate = new RulesInteractionGate(new ModalVisibilityGroup([
 			rulesOverlay,
 			scoreDetailsOverlay,
+			pause,
 			orientationNotice
 		]));
 
@@ -160,11 +166,15 @@ function main(_param: g.GameMainParameterObject): void {
 		hud.rulesButton.onPointDown.add((): void => {
 			rulesGate.runHumanInput((): void => rulesOverlay.show(matchController.setup));
 		});
+		hud.pauseButton.onPointDown.add((): void => {
+			rulesGate.runHumanInput((): void => pause.show());
+		});
 		modeSelection.howToPlayButton.onPointDown.add((): void => rulesOverlay.show(sessionConfig.setup));
 		rebuildPlanetViews();
 		hud.update();
 		scene.onUpdate.add((): void => {
-			orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible || modeSelection.setup.isVisible);
+			orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible
+				|| pause.isVisible || modeSelection.setup.isVisible);
 			rulesGate.runFrame((): void => {
 				if (modeSelection.isVisible) return;
 				universe.update(1 / g.game.fps);

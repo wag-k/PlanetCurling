@@ -1,8 +1,9 @@
 import {Player} from "./match_controller";
 import {MatchSetup, PlanetType} from "./match_setup";
 import {orb} from "./orb_view";
+import {OrbitScoreEvaluator} from "./orbit_score";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
-import {RuleLine, RuleLineStyle, RulePage, RuleSection} from "./rules_content";
+import {RuleLine, RuleLineStyle, RulePage, RuleSection, RulesContent} from "./rules_content";
 import {RulesOverlayState} from "./rules_state";
 import {Setting} from "./setting";
 import {ActionButton, label, line, ModalFrame, palette, Panel, predictionEnd, setLabel} from "./ui";
@@ -41,7 +42,9 @@ class LaunchDiagram extends g.CacheableE {
 /** 起動時と試合中で同じ本文と図を使い、ページ単位で切り替えるルール画面です。 */
 export class RulesOverlayView {
 	/** 進行停止とページ境界を管理する既存の状態です。 */
-	private readonly state: RulesOverlayState;
+	private state: RulesOverlayState;
+	/** 試合の採点基準から、選択年数に合わせた説明を作成します。 */
+	private readonly evaluator: OrbitScoreEvaluator;
 	/** 全面マスクと共通の閉じるボタンです。 */
 	private readonly frame: ModalFrame;
 	/** 前ページのボタンです。 */
@@ -62,22 +65,23 @@ export class RulesOverlayView {
 	private readonly layout: ResponsiveLayout;
 
 	/** モーダルを閉じたときに背面へタップが漏れないよう、操作を枠内にまとめます。 */
-	constructor(scene: g.Scene, font: g.Font, bold: g.Font, layout: ResponsiveLayout, state: RulesOverlayState) {
+	constructor(scene: g.Scene, font: g.Font, bold: g.Font, layout: ResponsiveLayout, evaluator: OrbitScoreEvaluator) {
 		this.layout = layout;
 		this.font = font;
 		this.bold = bold;
-		this.state = state;
+		this.evaluator = evaluator;
+		this.state = new RulesOverlayState(RulesContent.createDefault(evaluator));
 		this.frame = new ModalFrame(scene, bold, layout, layout.rulesOverlayRect, layout.rulesCloseButtonRect, (): void => this.close());
 		const root = this.frame.root;
 		this.previous = new ActionButton(root, bold, layout.rulesPreviousButtonRect, "PREV", layout.buttonFontSize);
 		this.next = new ActionButton(root, bold, layout.rulesNextButtonRect, "NEXT", layout.buttonFontSize);
 		this.page = label(root, bold, layout.rulesPageIndicatorRect, "", layout.rulesHeadingFontSize, palette.muted);
 		this.previous.onPointDown.add((): void => {
-			state.movePrevious();
+			this.state.movePrevious();
 			this.renderPage();
 		});
 		this.next.onPointDown.add((): void => {
-			state.moveNext();
+			this.state.moveNext();
 			this.renderPage();
 		});
 	}
@@ -89,10 +93,11 @@ export class RulesOverlayView {
 
 	/** どちらの入口からも先頭のページを表示します。 */
 	show(setup: MatchSetup): void {
-		if (this.setup.red !== setup.red || this.setup.blue !== setup.blue) {
+		if (this.setup !== setup) {
 			this.pages.forEach((page): void => page.destroy());
 			this.pages.length = 0;
 			this.setup = setup;
+			this.state = new RulesOverlayState(RulesContent.createDefault(this.evaluator, setup.shotDurationSeconds));
 		}
 		this.state.show();
 		this.renderPage();
