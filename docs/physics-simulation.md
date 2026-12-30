@@ -55,7 +55,7 @@ a_i,j = G * m_j / |r_j - r_i|^3 * (r_j - r_i)
 
 ## 選択による初期条件
 
-`MatchSetup` は標準の投球質量・接触半径・初速と太陽質量に対する倍率を指定します。各Endの太陽質量は `GameBalance.CentralBodyMassKg × stage.sunMass` です。ステージを切り替えても万有引力定数、太陽の吸収半径、目標軌道、得点閾値は変えません。
+`MatchSetup` はクラシックの投球質量・接触半径・初速と太陽質量に対する倍率を指定します。各Endの太陽質量は `GameBalance.CentralBodyMassKg × stage.sunMass` です。基準は `6 × 10^26 kg` で、既定の高重力ステージはその1.6倍、クラシックと小惑星帯は1.0倍、低重力は0.6倍です。ステージを切り替えても万有引力定数、太陽の吸収半径、目標軌道、得点閾値は変えません。
 
 小惑星帯では各Endの開始時に太陽中心の極座標（AU、度）をmとラジアンへ変換します。軌道半径を `r`、太陽質量を `M` とし、接線方向に `sqrt(G × M / r)` の初速度（m/s）を与えます。これは初期値であって固定軌道ではありません。以後は他の天体と同じ重力・積分・衝突・吸収の対象です。小惑星の質量は標準の投球惑星の0.35倍、接触半径は0.7倍です。
 
@@ -133,23 +133,23 @@ static get IntegratorKind(): PhysicsIntegratorKind {
 
 ## 本番物理を使う軌道予測
 
-`TrajectoryPredictor`は簡易式や粗いdtを使わず、現在の`PhysicsWorld`をdeep cloneして、本番と同じ`PhysicsIntegratorKind`、6時間dt、10年を別の`SimulationRunner`で計算します。衝突系も天体参照をclone側へ対応付けて複製するため、activeStoneの表示予測に投石反発と中央吸収が反映されます。`PhysicsWorld.cloneWithMapping()`が元の`Planet`参照からclone側の対応天体を返すため、予測対象を配列indexの意味に依存せず指定できます。
+`TrajectoryPredictor`は簡易式や粗いdtを使わず、現在の`PhysicsWorld`をdeep cloneして、本番と同じ`PhysicsIntegratorKind`、6時間dt、選択した1投の年数を別の`SimulationRunner`で計算します。衝突系も天体参照をclone側へ対応付けて複製するため、activeStoneの表示予測に投石反発と中央吸収が反映されます。`PhysicsWorld.cloneWithMapping()`が元の`Planet`参照からclone側の対応天体を返すため、予測対象を配列indexの意味に依存せず指定できます。
 
-clone側のmass、radius、collisionRadiusMetres、position、velocity、accelerationはすべて独立しています。仮のlaunch velocityと14,600回の予測ステップはcloneだけへ適用され、本番世界へ副作用を与えません。
+clone側のmass、radius、collisionRadiusMetres、position、velocity、accelerationはすべて独立しています。仮のlaunch velocityと1投分の予測ステップはcloneだけへ適用され、本番世界へ副作用を与えません。
 
 予測と実軌跡の物理状態は6時間ごとに更新しますが、`TrajectoryRecorder`は10ゲーム日ごとの`TrajectoryPoint`に加え、反発点・吸収点を記録します。samplingは描画量と履歴量だけを削減し、積分結果は変えません。`SimulationRunner.advance()`の任意after-stepコールバックを記録に使い、Integratorは物理計算だけを担当します。
 
 ## CPU候補のexact clone simulation
 
-`CpuShotSimulator`もTrajectory Predictorと同じclone境界を利用します。現在のBlue Aiming盤面を`PhysicsWorld.cloneWithMapping()`で複製し、active Stoneのcloneだけへ候補初速度を設定します。`CollisionSystem.cloneForWorld()`で太陽と参加中の投球惑星・小惑星の参照をclone側へ張り替え、選択中の同じIntegrator、21,600秒のbase dt、365日基準の10年（14,600 base step）を`SimulationRunner`で完走します。
+`CpuShotSimulator`もTrajectory Predictorと同じclone境界を利用します。現在のBlue Aiming盤面を`PhysicsWorld.cloneWithMapping()`で複製し、active Stoneのcloneだけへ候補初速度を設定します。`CollisionSystem.cloneForWorld()`で太陽と参加中の投球惑星・小惑星の参照をclone側へ張り替え、選択中の同じIntegrator、21,600秒のbase dt、本番と同じ `MatchSetup.shotDurationSeconds`（10年14,600・20年29,200・30年43,800 base step）を`SimulationRunner`で完走します。
 
 候補simulationは最終位置・速度・吸収有無・得点だけを返し、10日sampleや`TrajectoryPoint[]`を生成しません。最善候補だけは決定後に既存`TrajectoryPredictor`をもう一度使い、Humanへ狙いを表示します。CPU専用の重力式、粗いdt、短い期間、collision省略はありません。
 
-original world、Planetの位置・速度・加速度、MatchController、CurlingStoneのrelease / absorption / trajectoryは候補評価から変更されません。同じ初期盤面と初速度を本番worldへ適用した場合、10年後の物理状態は衝突・吸収を含めてclone候補結果と同じになります。
+original world、Planetの位置・速度・加速度、MatchController、CurlingStoneのrelease / absorption / trajectoryは候補評価から変更されません。同じ初期盤面と初速度を本番worldへ適用した場合、1投終了時の物理状態は衝突・吸収を含めてclone候補結果と同じになります。
 
 ## 将来の拡張ポイント
 
-- 予測難易度: 現在の10年予測期間を難易度別に変更するUIを追加する
+- 新しい年数の選択肢を追加する場合は、本番・予測・CPUすべてが6時間刻みで完走できる値を使う。CPU難易度で期間は変えない。
 - 早送り・低速化: `SimulationSecondsPerSecond` 相当のランタイム倍率をSimulation層へ追加する
 - 一時停止: `advance()` に渡すゲーム内時間を0にする
 - 描画補間: accumulatorの割合をView用に使い、物理状態を変更せず補間表示する
