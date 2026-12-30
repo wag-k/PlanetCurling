@@ -39,6 +39,18 @@
 			"height": 256,
 			"path": "image/orbs.png"
 		},
+		"planets": {
+			"type": "image",
+			"width": 384,
+			"height": 256,
+			"path": "image/planets.png"
+		},
+		"asteroids": {
+			"type": "image",
+			"width": 240,
+			"height": 80,
+			"path": "image/asteroids.png"
+		},
 		"nebula": {
 			"type": "image",
 			"width": 720,
@@ -224,6 +236,16 @@
 		"result_view": {
 			"type": "script",
 			"path": "script/result_view.js",
+			"global": true
+		},
+		"match_setup": {
+			"type": "script",
+			"path": "script/match_setup.js",
+			"global": true
+		},
+		"setup_view": {
+			"type": "script",
+			"path": "script/setup_view.js",
 			"global": true
 		}
 	},

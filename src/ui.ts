@@ -176,8 +176,8 @@ export class ActionButton extends Panel {
 		r.fillRect(13, this.height - 6, this.width - 26, 4, primary ? "#ffad24" : "#122043");
 		if (this.icon) this.drawIcon(r, 39, y);
 		if (this.style === "selected") {
-			line(r, 12, y - 1, 19, y + 6, 4, palette.ice);
-			line(r, 17, y + 6, 29, y - 8, 4, palette.ice);
+			line(r, 12, y - 1, 19, y + 6, 4, this.caption.textColor);
+			line(r, 17, y + 6, 29, y - 8, 4, this.caption.textColor);
 		}
 		if (primary) {
 			for (let x: number = this.width - 44; x <= this.width - 30; x += 14) {

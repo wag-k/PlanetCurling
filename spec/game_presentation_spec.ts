@@ -1,6 +1,6 @@
 import {CollisionEvent, CollisionEventKind} from "../src/collision";
 import {
-	calculateSimulationProgress, CollisionPresentationEvent, formatMatchResult, formatMatchResultForMode,
+	calculateSimulationProgress, CollisionCueFilter, CollisionPresentationEvent, formatMatchResult, formatMatchResultForMode,
 	TrajectoryVisibility
 } from "../src/game_presentation";
 import {GameMode} from "../src/game_session";
@@ -35,6 +35,26 @@ describe("G5 presentation pure logic", (): void => {
 		expect(visibility.trailsVisible).toBe(true);
 		visibility.toggleTrails();
 		expect(visibility.trailsVisible).toBe(false);
+	});
+
+	it("高重力で同じペアが反発し続けても音と光を重ねず、別の衝突や吸収は残す", (): void => {
+		const cues = new CollisionCueFilter();
+		const a = new Planet();
+		const b = new Planet();
+		const rock = new Planet();
+		const hit = new CollisionEvent(CollisionEventKind.StoneStone, a, b, new Pos(1, 2));
+		const reverse = new CollisionEvent(CollisionEventKind.StoneStone, b, a, new Pos(1, 2));
+		const other = new CollisionEvent(CollisionEventKind.StoneStone, a, rock, new Pos(2, 2));
+		const absorbed = new CollisionEvent(CollisionEventKind.StoneCentralBody, rock, new Planet(), new Pos(3, 2));
+		const events = [hit, reverse, hit, other, absorbed];
+		expect(cues.takeFrame(events)).toEqual([hit, other, absorbed]);
+		expect(events).toHaveLength(5);
+		const contacts = Array(150).fill(hit);
+		for (let frame = 0; frame < 100; ++frame) {
+			expect(cues.takeFrame(contacts)).toHaveLength(0);
+		}
+		for (let i = 0; i < CollisionCueFilter.DurationFrames; ++i) cues.takeFrame([]);
+		expect(cues.takeFrame([hit])).toEqual([hit]);
 	});
 
 	it("Actual collision eventだけを音付き演出へ明示変換する", (): void => {

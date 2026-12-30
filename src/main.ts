@@ -18,7 +18,9 @@ import {Universe} from "./universe";
 
 /** PlanetCurlingのScene構築とController / Renderer / HUDの接続だけを担当します。 */
 function main(_param: g.GameMainParameterObject): void {
-	const scene: g.Scene = new g.Scene({game: g.game, assetIds: ["titleSpace", "titleLogo", "orbs", "nebula", "se"]});
+	const scene: g.Scene = new g.Scene({
+		game: g.game, assetIds: ["titleSpace", "titleLogo", "orbs", "planets", "asteroids", "nebula", "se"]
+	});
 	const font: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: ["Arial", "sans-serif"], size: 40});
 	const bold: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: ["Arial", "sans-serif"], fontWeight: "bold", size: 48});
 
@@ -86,7 +88,7 @@ function main(_param: g.GameMainParameterObject): void {
 				let view: PlanetView | undefined = renderer.findView(stone.body);
 				if (!view) {
 					renderer.addStoneTrajectory(stone);
-					view = renderer.addPlanet(stone.body, stone.owner);
+					view = renderer.addPlanet(stone.body, stone.owner, matchController.planetFor(stone.owner));
 					bindStoneInput(stone, view);
 				}
 				view.setVisible(!stone.isAbsorbed);
@@ -102,6 +104,7 @@ function main(_param: g.GameMainParameterObject): void {
 		function rebuildPlanetViews(): void {
 			renderer.clear();
 			renderer.setTargetOrbit(matchController.centralBody);
+			matchController.asteroids.forEach((body, index): void => renderer.addAsteroid(body, index));
 			renderer.addPlanet(matchController.centralBody);
 			synchronizeStoneViews();
 			renderer.update();
@@ -114,7 +117,7 @@ function main(_param: g.GameMainParameterObject): void {
 			sessionConfig,
 			(): void => {
 				cpuTurnController.reset();
-				universe.newGame();
+				universe.newGame(sessionConfig.setup);
 				rebuildPlanetViews();
 			}
 		);
@@ -155,13 +158,13 @@ function main(_param: g.GameMainParameterObject): void {
 			rulesGate.runHumanInput((): void => scoreDetailsOverlay.show());
 		});
 		hud.rulesButton.onPointDown.add((): void => {
-			rulesGate.runHumanInput((): void => rulesOverlay.show());
+			rulesGate.runHumanInput((): void => rulesOverlay.show(matchController.setup));
 		});
-		modeSelection.howToPlayButton.onPointDown.add((): void => rulesOverlay.show());
+		modeSelection.howToPlayButton.onPointDown.add((): void => rulesOverlay.show(sessionConfig.setup));
 		rebuildPlanetViews();
 		hud.update();
 		scene.onUpdate.add((): void => {
-			orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible);
+			orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible || modeSelection.setup.isVisible);
 			rulesGate.runFrame((): void => {
 				if (modeSelection.isVisible) return;
 				universe.update(1 / g.game.fps);

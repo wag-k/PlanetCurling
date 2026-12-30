@@ -15,7 +15,8 @@ Phase G4では、G1～G3のターン、強い多体重力、得点・勝敗、�
 | Total shots | 12（6投 × 2 End） |
 | Simulation after shot | 固定10ゲーム年（1年は365日） |
 | Physics step | 6時間固定 |
-| Launch velocity | 既存基準速度の1.5倍 |
+| Planet / Stage | チームごとに1種ずつ、ステージは試合共通。各4択 |
+| Launch velocity | 基準速度 × 1.5 × 選択した惑星の初速倍率 |
 | Target orbit | 現在の中心天体から半径2 AU |
 | Score | 1投0～3点、1人につき各End最大9点、試合最大18点 |
 | Aiming | 物理時間を停止 |
@@ -23,7 +24,7 @@ Phase G4では、G1～G3のターン、強い多体重力、得点・勝敗、�
 | Prediction | 現在盤面をcloneし、本番と同じ物理で10年 |
 | Trajectory sample | 10ゲーム日ごと |
 | Display | 点線=予測、実線=実軌跡 |
-| Stone collision | 半径0.15 AU、反発係数0.9 |
+| Stone collision | 半径0.15 AU × 惑星別の半径倍率、反発係数0.9 |
 | Central contact | 半径0.25 AU、投石を吸収して0点 |
 
 状態は次の順で遷移します。
@@ -49,6 +50,14 @@ MatchFinished
 ```
 
 `Aiming`、`EndTransition`、`MatchFinished`では物理時間を進めません。`EndTransition`では終了済み盤面を表示し、`MatchFinished`では新しいPlanetを生成せず、投球入力も受け付けません。
+
+## 試合前の惑星比較とステージ選択
+
+タイトルの **PLANETS & STAGE** を開くと、`SetupView` は `GameSessionConfig.setup` を初期値にして選択を編集します。質量・接触半径・同じ引き幅での初速を、標準の1倍を示す白線、ゲージ、倍率で比較します。RedとBlueの割り当ては独立し、CPUもBlueの選択に従います。ステージは全員共通です。[性能表と遊び方](../README.md#惑星とステージの選択)を参照してください。
+
+`RESET` は編集内容を標準に戻し、`CANCEL` は編集を破棄、`APPLY` だけが設定を確定します。タイトルを閉じるまで試合とCPUは動きません。各モードの開始時に、選択済みの `MatchSetup` を `MatchController.newGame()` へ渡します。エンド移行と再戦では選択のみを保ち、天体の状態は一切持ち越しません。リロードを越える保存は行いません。
+
+`match_setup.ts` の `planetTypes` と `stages` を比較画面と試合の両方で参照します。小惑星は太陽・投球惑星と同じ物理世界に加えますが、`CurlingStone` ではありません。入力、投球枠、軌跡、個別採点、CPUの吸収評価から除外します。表示上の太陽の大きさを質量によって変えるのは選択カードだけです。
 
 ## ゲーム進行層と物理層の境界
 
@@ -81,7 +90,7 @@ Physics
 
 投石同士は質量差を考慮した円衝突として反発します。6時間dt中の開始位置と終了位置を使う連続判定により、高速ですれ違う場合も最初の接触を検出します。回転、摩擦、トルク、変形はG4に含めません。
 
-中央天体へ接触した投石は吸収状態になります。物理世界と重力源から除外し、Spriteを非表示にし、得点は0です。実軌跡は接触位置を最終点として止まります。投石同士の衝突後は実軌跡を継続し、曲がった経路を残します。衝突と吸収は異なる色の短時間フラッシュで区別します。音と衝突半径のデバッグ表示は初期実装に含めません。
+中央天体へ接触した投石は吸収状態になります。物理世界と重力源から除外し、Spriteを非表示にし、得点は0です。実軌跡は接触位置を最終点として止まります。投石同士の衝突後は実軌跡を継続し、曲がった経路を残します。衝突と吸収は異なる色の短時間フラッシュで区別します。
 
 ## 固定時間と発射速度
 
@@ -94,7 +103,7 @@ LaunchVelocityMultiplier = 1.5
 
 `MatchController`は完了した固定ステップの時間と`SimulationRunner`のaccumulator端数を追跡し、10年の境界より先へ進めません。10年は6時間の整数倍なので、ターン終了時にaccumulatorは0になります。
 
-発射速度倍率はドラッグ量から既存基準速度を求めた後に掛けます。物理dtは入力変換に使わないため、6時間固定dtとは独立しています。
+人間とCPUはともに`planetLaunchVelocity()`で、ドラッグ量から求めた基準速度に共通倍率と種類別の倍率を掛けます。物理dtは入力変換に使わないため、6時間固定dtとは独立しています。
 
 ## 軌道予測
 
@@ -110,15 +119,15 @@ same IntegratorKind / 6-hour physics dt / 10 game years
 TrajectoryPoint[]
 ```
 
-`Planet.clone()`がmass、radius、position、velocity、accelerationをdeep cloneします。`PhysicsWorldClone`は元の天体参照からclone側天体を取得する対応を保持し、物理配列indexへ`activeStone`というゲーム上の意味を暗黙に持たせません。予測はclone側だけを進めるため、本番世界の位置・速度・加速度へ副作用を与えません。
+`Planet.clone()`がmass、radius、collisionRadiusMetres、position、velocity、accelerationをdeep cloneします。`PhysicsWorldClone`は元の天体参照からclone側天体を取得する対応を保持し、物理配列indexへ`activeStone`というゲーム上の意味を暗黙に持たせません。予測はclone側だけを進めるため、本番世界の位置・速度・加速度へ副作用を与えません。
 
-予測期間は本番1投と同じ10年、積分器種別も本番設定と同一です。物理計算は6時間dtの14,600ステップを省略せず、描画点だけを10日間隔の開始点込み366点へsamplingします。
+予測期間は本番1投と同じ10年、積分器種別も本番設定と同一です。物理計算は6時間dtの14,600ステップを省略せず、通常の描画点は10日間隔（吸収がなければ開始点込み366点）で記録します。反発・吸収時は接触点も別途残します。
 
 ドラッグ中は、同じ入力または4px未満の入力変化について再計算を抑えます。これは表示計算のキャッシュであり、実際に設定する投球速度は丸めません。盤面が変わる次のactiveStoneやNew Gameではキャッシュを無効化します。
 
 ## 実軌跡と予測比較
 
-リリース時に最後に表示されていた予測を`CurlingStone.predictedTrajectory`へ保存し、`actualTrajectory`を投球位置から開始します。`SimulationRunner`は各固定ステップ完了後に任意コールバックを呼び、`MatchController`が全リリース済み投球の`TrajectoryRecorder`を進めます。記録責務は積分器へ追加していません。
+リリース時に未反映の微調整があれば最終速度で予測を更新し、その結果を`CurlingStone.predictedTrajectory`へ保存し、`actualTrajectory`を投球位置から開始します。`SimulationRunner`は各固定ステップ完了後に任意コールバックを呼び、`MatchController`が全リリース済み投球の`TrajectoryRecorder`を進めます。記録責務は積分器へ追加していません。
 
 実軌跡も10ゲーム日ごとにsampleします。同じエンドの後続投球の10年シミュレーション中も過去の全投球を記録し続けるため、相互重力で変化する経路が延長されます。エンド間では全軌跡を消去します。Aiming、EndTransition、MatchFinishedでは固定物理ステップが発生せず、同一位置を重複追加しません。
 
@@ -173,9 +182,9 @@ Final orbit score threshold input
 
 ## 描画
 
-タイトルと盤面で使う[画像素材](visual-assets.md)は`game.json`に登録します。タイトルの操作、成績表、ルールと得点詳細は`ui.ts`の配色・ボタン・枠を共有します。惑星と太陽は`orb_view.ts`で同じ画像から切り出し、中心を物理座標の投影先に揃えます。光彩と、操作できる惑星の四方向のマークには入力判定を持たせません。
+タイトルと盤面で使う[画像素材](visual-assets.md)は`game.json`に登録します。タイトルの操作、成績表、ルールと得点詳細は`ui.ts`の配色・ボタン・枠を共有します。惑星と太陽、小惑星は`orb_view.ts`でそれぞれの画像から切り出し、中心を物理座標の投影先に揃えます。光彩と、操作できる惑星の四方向のマークには入力判定を持たせません。
 
-Redの黄色い惑星とBlueの水色の惑星は、元絵の配色を保ち、縁と軌跡でチーム色を示します。人間・CPUともに`CurlingStone.isReleased`が確定すると、盤上のその惑星だけが0.6秒間目をつぶり、光彩と一緒に弾みます。前半だけ進行方向の後ろに短い線を描きます。`OrbLaunch`はモーダル表示中に進めず、HUDや太陽の顔、物理位置、速度、衝突半径、タッチ領域を変更しません。
+CLASSICは元絵の黄・水色を維持します。MINT・MAGMA・AURORAの絵は両チーム共通で、縁と軌跡でチーム色を示します。人間・CPUともに`CurlingStone.isReleased`が確定すると、盤上のその惑星だけが0.6秒間目をつぶり、光彩と一緒に弾みます。前半だけ進行方向の後ろに短い線を描きます。`OrbLaunch`はモーダル表示中に進めず、HUDや太陽の顔、物理位置、速度、衝突半径、タッチ領域を変更しません。
 
 7本の半径は`createScoringRingDefinitions()`が`GameBalance`のTargetと3点・2点・1点のしきい値から生成します。`OrbitGuide`は水色の連続した目標線、太さと間隔の違う境界の破線、引出線を1枚にキャッシュします。背景から順に、リング、軌跡、ラベル、惑星、衝突演出を重ね、軌跡が注釈を隠さないようにします。リングとラベルは同じ太陽の中心に追従します。
 
@@ -183,7 +192,7 @@ Redの黄色い惑星とBlueの水色の惑星は、元絵の配色を保ち、�
 
 ## New Game
 
-`New Game`はPhysicsWorld、SimulationRunner、投球数、全`EndResult`、得点、勝敗、全予測・実軌跡、予測入力キャッシュを消去します。End 1へ戻し、新しい中央天体と未リリースのRed 1投目だけを生成して、ターゲット軌道の追従先も新しい中心天体へ切り替えます。
+`New Game`はPhysicsWorld、SimulationRunner、投球数、全`EndResult`、得点、勝敗、全予測・実軌跡、予測入力キャッシュを消去します。End 1へ戻し、選択ステージの太陽・小惑星と未リリースのRed 1投目を生成して、ターゲット軌道の追従先も新しい中心天体へ切り替えます。
 
 ## Phase G5 UI・演出
 
@@ -191,11 +200,11 @@ Redの黄色い惑星とBlueの水色の惑星は、元絵の配色を保ち、�
 
 Aiming中のLaunch GuideはactiveStoneの実velocity方向（ドラッグと逆の実発射方向）を示し、長さだけを表示上clampします。物理velocityはclampしません。legacy gravity / velocity vectorは通常表示から除外しました。Prediction / Trails toggleは描画フラグだけを変更します。
 
-Actual collisionだけがpresentation eventとなり、Stone–Stoneは`HIT!`、中央吸収はより大きい`ABSORBED!`と既存SEを一event一回表示・再生します。Prediction仮衝突は演出入口へ渡りません。予測は点線、actual trailは明瞭な実線として区別し、吸収点まで残します。終了時は盤面を背景に勝者・最終得点・Rematchを中央overlay表示し、Rematchは既存`newGame()`を再利用します。
+Actual collisionだけがpresentation eventとなり、Stone–Stoneは`HIT!`、中央吸収はより大きい`ABSORBED!`を表示し、既存SEを再生します。`CollisionCueFilter`は同じペアの連続反発を音と光に限りまとめ、15フレーム以上離れた接触や別ペア・吸収は個別に扱います。Prediction仮衝突は演出入口へ渡りません。予測は点線、actual trailは明瞭な実線として区別し、吸収点まで残します。終了時は盤面を背景に勝者・最終得点・Rematchを中央overlay表示し、Rematchは既存`newGame()`を再利用します。
 
 ## Phase G5.1 Mobile / Tablet Support
 
-Akashic内部は従来どおり1280×720の固定論理解像度です。`ResponsiveLayout`は物理device viewportからDesktop Landscape、Compact Landscape、Portraitを判定しますが、変更するのはView・HUD・入力用矩形だけです。物理座標、得点、collision radius、launch換算、trajectory samplingは参照も変更もしません。
+Akashic内部は従来どおり1280×720の固定論理解像度です。`ResponsiveLayout`は物理device viewportからDesktop Landscape、Compact Landscape、Portraitを判定しますが、変更するのはView・HUD・入力用矩形だけです。レイアウト側から物理座標、得点、collision radius、launch換算、trajectory samplingを変更しません。
 
 論理画面の左720×720が盤面、右560×720がHUDです。`ResultView`の成績表は盤面中央に収め、HUDの操作は遮りません。REMATCHとCHANGE MODEは各250×80、NEXT ENDは260×80、HUDのボタンは高さ68～72論理pxで、背景全体が入力対象です。
 
@@ -209,7 +218,7 @@ GitHub Pages成果物は`akashic-cli-export-html --magnify`でbrowser viewport�
 
 ## Phase G6 CPU opponent
 
-`GameSessionConfig`は物理層から独立して`LocalTwoPlayer` / `VsCpu`と`Easy` / `Normal` / `Hard`を保持します。起動時overlayで選択し、Rematchでは同じ値を維持します。Vs CPUはRedをHuman、BlueをCPUに固定し、Blue Aiming中は大型透明touch targetを含むStone入力を無効化します。`MatchController`は従来どおりTurn、Stone、Score、MatchState、Physics progressionだけを管理し、CPU判断を持ちません。
+`GameSessionConfig`は物理層から独立して`LocalTwoPlayer` / `VsCpu`、`Easy` / `Normal` / `Hard`、`MatchSetup`を保持します。起動時overlayで選択し、Rematchでは同じ値を維持します。Vs CPUはRedをHuman、BlueをCPUに固定し、Blue Aiming中は大型透明touch targetを含むStone入力を無効化します。`MatchController`は従来どおりTurn、Stone、Score、MatchState、Physics progressionだけを管理し、CPU判断を持ちません。
 
 CPUは現在のBlue Aiming盤面だけを見る1-ply searchです。minimaxや後続Human shot予測、乱数、scripted shotは使いません。
 
@@ -279,7 +288,7 @@ End 1後の`EndTransition`から`NEXT END`を実行すると、`PhysicsWorld`、
 
 ResponsiveLayoutはScore Details panel、6行5列の表、CLOSE buttonを1280×720論理画面内へ配置します。Desktop、smartphone landscape、tabletの各モードで同じ論理情報を保ち、Compactではfontとtouch targetを拡大します。CPU候補評価は従来どおり同じ得点と`effectiveOrbitErrorMetres`を使用し、候補数・utility weight・難易度は変更しません。
 
-## ロードマップ（G6.2完了時点）
+## ロードマップ
 
 - G1 Local turn-based match — DONE
 - G2 Target orbit / score / result — DONE
@@ -291,4 +300,5 @@ ResponsiveLayoutはScore Details panel、6行5列の表、CLOSE buttonを1280×7
 - G6 CPU opponent — DONE
 - G6.1 How to Play / Rules UI — DONE
 - G6.2 2 Ends / alternating starts — DONE
+- 惑星比較・ステージ選択 — DONE
 - G7 Simple online multiplayer

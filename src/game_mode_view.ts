@@ -1,9 +1,12 @@
 import {CpuDifficulty, GameMode, GameSessionConfig} from "./game_session";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
+import {SetupView} from "./setup_view";
 import {ActionButton, label, palette} from "./ui";
 
 /** 起動時とChange Mode時に、対戦モードとCPU難易度を選択する画面です。 */
 export class GameModeSelectionView {
+	/** モード選択を覆って表示する惑星とステージの比較画面です。 */
+	readonly setup: SetupView;
 	/** 背面への入力を遮る全面のタイトル画面です。 */
 	readonly entity: g.E;
 	/** ゲーム開始前に共通ルールを開くボタンです。 */
@@ -49,6 +52,7 @@ export class GameModeSelectionView {
 		this.howToPlayButton = new ActionButton(this.entity, font, layout.howToPlayButtonRect, "HOW TO PLAY", 25, "normal", "book");
 		cpu.onPointDown.add((): void => this.start(GameMode.VsCpu, onStart));
 		local.onPointDown.add((): void => this.start(GameMode.LocalTwoPlayer, onStart));
+		this.setup = new SetupView(this.entity, font, layout, sessionConfig);
 	}
 
 	/** 表示中は盤面へ入力を渡しません。 */

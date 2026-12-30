@@ -195,6 +195,54 @@ describe("CollisionResolver", (): void => {
 });
 
 describe("CollisionSystem", (): void => {
+	it("岩を除いた盤面で開始位置の並びが変わっても、区間の末端で接触するペアを検出する", (): void => {
+		const sun = createBody(100, 50, 0, 0, 0);
+		const removed = createBody(1, 1, 0, 0, 0);
+		const first = createBody(1, 0, 0, 7, 0);
+		const second = createBody(1, 10, 0, -1, 0);
+		const world = new PhysicsWorld([sun, first, second]);
+		const system = new CollisionSystem(sun, [removed, first, second], 1, 2, 0.9);
+		const snapshots = system.capturePositions().reverse();
+		first.pos.x = 7;
+		second.pos.x = 9;
+		const hit = system.findEarliestCandidate(world, snapshots)!;
+		expect(hit.timeRatio).toBe(1);
+		expect(hit.contact.firstBody).toBe(first);
+		expect(hit.contact.secondBody).toBe(second);
+		first.pos.y = second.pos.y = 7;
+		second.pos.x = 9.01;
+		expect(system.findEarliestCandidate(world, snapshots)).toBeUndefined();
+	});
+
+	it("半径の異なる2天体の接触時刻とめり込み補正はcloneでも同じ半径の和を使う", (): void => {
+		const sun = createBody(100, 30, 0, 0, 0);
+		const small = new Planet(1, 1, new Pos(0, 0), new Velocity(10, 0), undefined, 0.5);
+		const large = new Planet(1, 2, new Pos(10, 0), new Velocity(0, 0), undefined, 2.5);
+		const world = new PhysicsWorld([sun, small, large]);
+		const system = new CollisionSystem(sun, [small, large], 1, 2, 0.9);
+		const copy = world.cloneWithMapping();
+		const collisions = system.cloneForWorld(copy);
+		const start = collisions.capturePositions();
+		const first = copy.getClonedBody(small);
+		const second = copy.getClonedBody(large);
+		first.pos.x = 10;
+		expect(collisions.findEarliestCandidate(copy.world, start)!.timeRatio).toBeCloseTo(0.7, 12);
+		first.pos.x = 8;
+		expect(collisions.resolveBeforeStep(copy.world)).toHaveLength(1);
+		expect(second.pos.x - first.pos.x).toBeCloseTo(3, 12);
+		expect(small.pos.x).toBe(0);
+		expect(large.pos.x).toBe(10);
+	});
+
+	it("太陽の吸収判定でも各天体の半径を使う", (): void => {
+		const sun = createBody(100, 0, 0, 0, 0);
+		const stone = new Planet(1, 1, new Pos(4, 0), undefined, undefined, 2.5);
+		const world = new PhysicsWorld([sun, stone]);
+		const system = new CollisionSystem(sun, [stone], 1, 2, 0.9);
+		expect(system.resolveBeforeStep(world)[0].kind).toBe(CollisionEventKind.StoneCentralBody);
+		expect(world.bodies).toEqual([sun]);
+	});
+
 	it("高速ですり抜ける投石同士を反発させ、種類付きイベントを返す", (): void => {
 		const central: Planet = createBody(100, 100, 100, 0, 0);
 		const first: Planet = createBody(1, 10, 0, 20, 0);

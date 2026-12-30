@@ -2,6 +2,7 @@ import {CollisionSystem} from "./collision";
 import {CpuShotCandidate} from "./cpu_candidate";
 import {CpuSettings, CpuUtilityWeights} from "./cpu_settings";
 import {CurlingStone, MatchController, Player} from "./match_controller";
+import {PlanetType, planetTypes} from "./match_setup";
 import {OrbitEvaluation, OrbitScoreEvaluator} from "./orbit_score";
 import {createPhysicsIntegrator, PhysicsIntegratorKind} from "./physics_integrator";
 import {PhysicsWorld, PhysicsWorldClone} from "./physics_world";
@@ -34,6 +35,8 @@ export class CpuStoneSnapshot {
 
 /** 1-ply探索に必要な現在盤面と本番物理条件だけを保持します。 */
 export class CpuSimulationContext {
+	/** 仮想ドラッグの初速に使うBlueの選択です。 */
+	readonly planetType: PlanetType;
 	/** 絶対に変更せずclone元としてだけ使う本番物理世界です。 */
 	readonly originalWorld: PhysicsWorld;
 	/** cloneForWorld()で複製する本番衝突系です。 */
@@ -67,7 +70,8 @@ export class CpuSimulationContext {
 			controller.simulationRunner.getIntegrator().kind,
 			controller.simulationRunner.physicsStepSeconds,
 			Setting.SimulationDurationPerShotSeconds,
-			controller.scoreEvaluator
+			controller.scoreEvaluator,
+			controller.planetFor(Player.Blue)
 		);
 	}
 
@@ -81,8 +85,10 @@ export class CpuSimulationContext {
 		integratorKind: PhysicsIntegratorKind,
 		physicsStepSeconds: number,
 		simulationDurationSeconds: number,
-		scoreEvaluator: OrbitScoreEvaluator
+		scoreEvaluator: OrbitScoreEvaluator,
+		planetType: PlanetType = planetTypes[0]
 	) {
+		this.planetType = planetType;
 		this.originalWorld = originalWorld;
 		this.collisionSystem = collisionSystem;
 		this.centralBody = centralBody;

@@ -1,3 +1,4 @@
+import {planetTypes, stages} from "../src/match_setup";
 import {calculateCurrentLayout, LayoutMode, LayoutRect, ResponsiveLayout} from "../src/responsive_layout";
 
 describe("ResponsiveLayout", (): void => {
@@ -145,6 +146,32 @@ describe("ResponsiveLayout", (): void => {
 		expect(layout.scoreDetailsOverlayRect.contains(layout.scoreDetailsTableRect)).toBe(true);
 		expect(layout.scoreDetailsOverlayRect.contains(layout.scoreDetailsCloseButtonRect)).toBe(true);
 	});
+
+	it.each([[1920, 1080], [844, 390], [1024, 768], [720, 1280]])(
+		"%d×%dでも惑星とステージの選択ボタンを重ねずタップできる", (width: number, height: number): void => {
+			const layout = ResponsiveLayout.calculate(1280, 720, width, height);
+			const setup = layout.setup;
+			expect(layout.screenRect.contains(setup.open)).toBe(true);
+			expect(setup.open.x).toBeGreaterThan(layout.modeSelectionOverlayRect.right);
+			expect(layout.boardRect.contains(layout.stageNameRect)).toBe(true);
+			expect(layout.stageNameRect.x).toBeGreaterThan(layout.turnOverlayRect.right);
+			const buttons = [setup.apply, setup.reset, setup.cancel];
+			planetTypes.forEach((_, i): void => {
+				const card = setup.column(setup.planets, i, planetTypes.length);
+				const red = setup.teamButton(card, true);
+				expect(red.y).toBeGreaterThan(setup.stat(card, 2).bottom);
+				buttons.push(red, setup.teamButton(card, false));
+			});
+			stages.forEach((_, i): void => { buttons.push(setup.column(setup.stages, i, stages.length)); });
+			buttons.forEach((rect, i): void => {
+				expect(layout.screenRect.contains(rect)).toBe(true);
+				expect(rect.height).toBeGreaterThanOrEqual(64);
+				expect(rect.width).toBeGreaterThanOrEqual(100);
+				buttons.slice(i + 1).forEach(other => {
+					expect(rect.right < other.x || other.right < rect.x || rect.bottom < other.y || other.bottom < rect.y).toBe(true);
+				});
+			});
+		});
 
 	it("activeStoneの透明touch targetを見た目より大きくして盤面内へclampする", (): void => {
 		const layout: ResponsiveLayout = ResponsiveLayout.calculate(1280, 720, 844, 390);

@@ -1,12 +1,36 @@
 import {Player} from "./match_controller";
+import {PlanetType, planetTypes} from "./match_setup";
 import {line, palette} from "./ui";
 
-/** 3列の透過シートの上段から、赤チームの黄惑星・青惑星・太陽の通常顔を切り出します。 */
-export function orb(parent: g.E, size: number, owner?: Player, x: number = 0, y: number = 0): g.Sprite {
+/** 太陽と標準惑星は元の絵を使い、新しい惑星は両チームで同じ絵を使います。 */
+export function orb(parent: g.E, size: number, owner?: Player, x: number = 0, y: number = 0, type?: PlanetType): g.Sprite {
+	const sprite = spriteCell(parent, "orbs", size, owner ? 0 : 2, x, y);
+	if (owner) setOrbType(sprite, owner, type);
+	return sprite;
+}
+
+/** 投球表情の行は変えず、選択された惑星の列へ差し替えます。 */
+export function setOrbType(sprite: g.Sprite, owner: Player, type: PlanetType = planetTypes[0]): void {
+	const index: number = planetTypes.indexOf(type);
+	const sheet: g.ImageAsset = sprite.scene.asset.getImageById(index > 0 ? "planets" : "orbs");
+	const column: number = index > 0 ? index - 1 : owner === Player.Red ? 0 : 1;
+	const x: number = column * sprite.srcWidth;
+	if (sprite.src === sheet && sprite.srcX === x) return;
+	sprite.src = sheet;
+	sprite.srcX = x;
+	sprite.invalidate();
+}
+
+/** 盤面とステージ見本で、配置順に同じ3種類の岩を繰り返します。 */
+export function asteroid(parent: g.E, size: number, index: number, x: number = 0, y: number = 0): g.Sprite {
+	return spriteCell(parent, "asteroids", size, index % 3, x, y);
+}
+
+/** 3列のシートから、中心基準で配置できる正方形の1コマを切り出します。 */
+function spriteCell(parent: g.E, id: string, size: number, index: number, x: number, y: number): g.Sprite {
 	const scene: g.Scene = parent.scene;
-	const sheet: g.ImageAsset = scene.asset.getImageById("orbs");
+	const sheet: g.ImageAsset = scene.asset.getImageById(id);
 	const cell: number = sheet.width / 3;
-	const index: number = owner === Player.Red ? 0 : owner === Player.Blue ? 1 : 2;
 	return new g.Sprite({
 		scene, parent, src: sheet, width: size, height: size, x, y, anchorX: 0.5, anchorY: 0.5,
 		srcX: index * cell, srcY: 0, srcWidth: cell, srcHeight: cell
@@ -95,7 +119,7 @@ export class OrbHalo extends g.CacheableE {
 		const extent: number = owner ? size : Math.ceil(size * 1.45);
 		super({scene: parent.scene, parent, width: extent * 2, height: extent * 2, anchorX: 0.5, anchorY: 0.5});
 		this.highlighted = false;
-		this.rimRadius = owner === undefined ? 0 : size * 0.52;
+		this.rimRadius = owner === undefined ? 0 : size * 0.55;
 		this.color = owner === Player.Red ? palette.red : owner === Player.Blue ? palette.blue : palette.gold;
 	}
 
@@ -117,7 +141,7 @@ export class OrbHalo extends g.CacheableE {
 			this.disc(r, size);
 			r.restore();
 		}
-		// 黄惑星の元絵を保ちつつ、軌跡に対応するチーム色の縁を輪郭のすぐ外側へ出します。
+		// 両チームが同じ種類を選んでも、軌跡と共通の色で持ち主を識別できます。
 		if (this.rimRadius) this.disc(r, this.rimRadius);
 		if (!this.highlighted) return;
 		const d: number = Math.round(radius * 0.71);

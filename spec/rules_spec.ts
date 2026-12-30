@@ -153,6 +153,13 @@ describe("G6.2 Rules content and navigation", (): void => {
 		expect(lines).toContain("Scores from both Ends are added together.");
 	});
 
+	it("惑星の選び方と初速の比較基準、小惑星が得点対象外であることを説明する", (): void => {
+		const lines = allRulesText(RulesContent.createDefault());
+		expect(lines).toContain("Open PLANETS & STAGE before a match.");
+		expect(lines).toContain("Launch speed compares the same pull on each planet.");
+		expect(lines).toContain("Orbiting rocks can deflect shots but never score.");
+	});
+
 	it("得点詳細を現在のOrbitScoreEvaluator / GameBalance / Settingから生成する", (): void => {
 		const evaluator: OrbitScoreEvaluator = new OrbitScoreEvaluator();
 		const lines: string[] = allRulesText(RulesContent.createDefault(evaluator));

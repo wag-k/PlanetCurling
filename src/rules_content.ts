@@ -76,7 +76,8 @@ export class RulesContent {
 				]),
 				new RuleSection("BETWEEN ENDS", [
 					new RuleLine("The board resets between Ends."),
-					new RuleLine("Planets and trails do not carry into the next End.")
+					new RuleLine("Planets and trails do not carry into the next End."),
+					new RuleLine("Your planet choices and stage stay the same.")
 				]),
 				new RuleSection("WIN THE MATCH", [
 					new RuleLine("Scores from both Ends are added together."),
@@ -133,14 +134,18 @@ export class RulesContent {
 			new RulePage("COLLISIONS & TACTICS", [
 				new RuleSection("PLANETS CAN COLLIDE", [
 					new RuleLine("Hit an opponent to knock it out of a scoring orbit,"),
-					new RuleLine("change its trajectory, or send it toward the Sun.")
+					new RuleLine("change its trajectory, or send it toward the Sun."),
+					new RuleLine("Orbiting rocks can deflect shots but never score.")
 				]),
 				new RuleSection("SUN", [
 					new RuleLine("A planet that hits the Sun is absorbed.", RuleLineStyle.Emphasis),
 					new RuleLine("ABSORBED: 0 points and removed from the gravity field.", RuleLineStyle.Emphasis)
 				]),
 				new RuleSection("CHOOSE YOUR TACTIC", [
-					new RuleLine("You do not always need to aim directly for points."),
+					new RuleLine("Open PLANETS & STAGE before a match."),
+					new RuleLine("Heavy planets push harder. Larger ones hit more easily."),
+					new RuleLine("Launch speed compares the same pull on each planet."),
+					new RuleLine("A heavier Sun curves the path more."),
 					new RuleLine("Score, defend, or attack your opponent.", RuleLineStyle.Emphasis)
 				]),
 				new RuleSection("VS CPU", [

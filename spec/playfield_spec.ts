@@ -2,6 +2,8 @@ import {GameClient, GameContext, RunnerGame} from "@akashic/headless-akashic";
 import * as path from "path";
 import {CpuSettings} from "../src/cpu_settings";
 import {GameBalance} from "../src/game_balance";
+import {CurlingStone} from "../src/match_controller";
+import {planetTypes, stages} from "../src/match_setup";
 import {LayoutRect, ResponsiveLayout} from "../src/responsive_layout";
 import {Setting} from "../src/setting";
 
@@ -127,6 +129,114 @@ describe("PlanetCurling playfield", (): void => {
 	function texts(): string[] {
 		return visibleEntities(scene).map((node: g.E): string => (node as g.Label).text).filter(Boolean);
 	}
+
+	/** 比較表の列と各チームのボタンを、表示と同じ配置規則でタップします。 */
+	function choosePlanet(index: number, red: boolean): void {
+		const setup = layout.setup;
+		tap(context, client, setup.teamButton(setup.column(setup.planets, index, planetTypes.length), red));
+	}
+
+	/** ステージ名や画像の上からもカード全体で選択できることを確認します。 */
+	function chooseStage(index: number): void {
+		const setup = layout.setup;
+		tap(context, client, setup.column(setup.stages, index, stages.length));
+	}
+
+	/** 参照画像で判別し、色や大きさが似た他の天体は除きます。 */
+	function sprites(id: string): g.Sprite[] {
+		const sheet = scene.asset.getImageById(id);
+		return visibleEntities(scene).filter((node): node is g.Sprite => (node as g.Sprite).src === sheet);
+	}
+
+	it("両チームに同種の惑星を選べ、キャンセル・リセット・再編集を区別する", (): void => {
+		const setup = layout.setup;
+		tap(context, client, layout.howToPlayButtonRect);
+		tap(context, client, layout.rulesCloseButtonRect);
+		tap(context, client, setup.open);
+		expect(texts()).toEqual(expect.arrayContaining(["Mass", "Hit radius", "Launch speed", "RED  /  CLASSIC", "BLUE  /  CLASSIC"]));
+		planetTypes.forEach(type => {
+			expect(texts()).toContain(type.name);
+			[type.mass, type.speed, type.radius].forEach(value => expect(texts()).toContain(value.toFixed(1) + "x"));
+		});
+		stages.forEach(stage => expect(texts()).toContain(stage.name));
+		choosePlanet(3, true);
+		choosePlanet(3, false);
+		chooseStage(2);
+		expect(texts()).toEqual(expect.arrayContaining(["RED  /  AURORA", "BLUE  /  AURORA"]));
+		tap(context, client, setup.apply);
+		expect(texts()).toContain("HIGH GRAVITY");
+		expect(sprites("planets").map(sprite => sprite.srcX)).toEqual([256, 256]);
+		tap(context, client, setup.open);
+		choosePlanet(1, false);
+		chooseStage(1);
+		tap(context, client, setup.cancel);
+		expect(texts()).toContain("HIGH GRAVITY");
+		expect(texts()).not.toContain("LOW GRAVITY");
+		tap(context, client, layout.howToPlayButtonRect);
+		expect(sprites("planets").filter(sprite => sprite.width === 58 && sprite.srcX === 256)).toHaveLength(12);
+		tap(context, client, layout.rulesCloseButtonRect);
+		tap(context, client, setup.open);
+		expect(texts()).toContain("BLUE  /  AURORA");
+		tap(context, client, setup.reset);
+		expect(texts()).toEqual(expect.arrayContaining(["RED  /  CLASSIC", "BLUE  /  CLASSIC"]));
+		tap(context, client, setup.apply);
+		expect(sprites("planets")).toHaveLength(0);
+		tap(context, client, layout.vsCpuButtonRect);
+		expect(texts()).toContain("CLASSIC");
+		expect(texts()).not.toContain("HIGH GRAVITY");
+		expect(texts()).toContain("YOUR TURN");
+		expect(boardPlanets()).toHaveLength(1);
+	});
+
+	it("惑星と小惑星を設定し、投球表情、移動、入力、得点の対象を区別する", (): void => {
+		tap(context, client, layout.setup.open);
+		choosePlanet(1, true);
+		choosePlanet(2, false);
+		chooseStage(3);
+		tap(context, client, layout.vsCpuButtonRect);
+		expect(texts()).toContain("APPLY");
+		expect(stoneInputs()).toHaveLength(0);
+		tap(context, client, layout.setup.apply);
+		expect(texts()).toContain("ASTEROID BELT");
+		expect(sprites("asteroids")).toHaveLength(0);
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["ASTEROID BELT", "LOCAL 2P", "RED TURN"]));
+		const rocks = sprites("asteroids");
+		expect(rocks).toHaveLength(5);
+		expect(rocks.every(rock => !rock.touchable)).toBe(true);
+		const positions = rocks.map(rock => [rock.x, rock.y]);
+		const red = sprites("planets").find(sprite => sprite.width === Math.round(layout.stoneSpriteSize * planetTypes[1].radius))!;
+		expect(red).toMatchObject({srcX: 0, srcY: 0});
+		expect(stoneInputs()).toHaveLength(1);
+		tap(context, client, layout.scoreDetailsButtonRect);
+		expect(sprites("planets").filter(sprite => sprite.width === 38).map(sprite => sprite.srcX)).toEqual([0, 0, 0, 128, 128, 128]);
+		tap(context, client, layout.scoreDetailsCloseButtonRect);
+		client.sendPointDown(red.x, red.y, 1);
+		client.sendPointMove(red.x - 60, red.y + 110, 1);
+		context.step();
+		expect(rocks.map(rock => [rock.x, rock.y])).toEqual(positions);
+		const trail = visibleEntities(scene).find(node => "stone" in node) as g.E & {stone: CurlingStone};
+		const before = trail.stone.predictedTrajectory;
+		expect(before.length).toBeGreaterThan(1);
+		client.sendPointMove(red.x - 61, red.y + 110, 1);
+		context.step();
+		expect(trail.stone.predictedTrajectory).toEqual(before);
+		client.sendPointUp(red.x - 61, red.y + 110, 1);
+		context.step();
+		expect(red.srcY).toBe(red.srcHeight);
+		expect(trail.stone.predictedTrajectory).not.toEqual(before);
+		expect(stoneInputs()).toHaveLength(0);
+		for (let i = 0; i < client.game!.fps; ++i) context.step();
+		expect(rocks.map(rock => [rock.x, rock.y])).not.toEqual(positions);
+		expect(red.srcY).toBe(0);
+		const frames = Math.ceil(Setting.SimulationDurationPerShotSeconds / Setting.SimulationSecondsPerSecond * client.game!.fps);
+		for (let i = client.game!.fps; i < frames; ++i) context.step();
+		expect(trail.stone.actualTrajectory).toEqual(trail.stone.predictedTrajectory);
+		expect(texts()).toContain("BLUE TURN");
+		expect(stoneInputs()).toHaveLength(1);
+		expect(sprites("planets").some(sprite => sprite.srcX === 128
+			&& sprite.width === Math.round(layout.stoneSpriteSize * planetTypes[2].radius))).toBe(true);
+	}, 20000);
 
 	it("タイトルのルール4ページを移動し、閉じるまで背面の対戦を開始しない", (): void => {
 		tap(context, client, layout.howToPlayButtonRect);

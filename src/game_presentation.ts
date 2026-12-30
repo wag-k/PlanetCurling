@@ -20,6 +20,38 @@ export class TrajectoryVisibility {
 	}
 }
 
+/** 重力で接触し続ける同じペアの反発を、音・光に限って一度の衝突として扱います。 */
+export class CollisionCueFilter {
+	/** 30fpsで0.5秒。演出の長さと、別の衝突として扱う無接触時間を揃えます。 */
+	static readonly DurationFrames: number = 15;
+	/** 最後の接触からの経過を数えるための現在フレームです。 */
+	private frame: number = 0;
+	/** ペアごとの直近の接触フレーム。物理側の通知列や軌跡には手を加えません。 */
+	private recent: Array<[CollisionEvent, number]> = [];
+
+	/** 接触のないフレームも進め、別の相手や太陽への吸収は独立して通知します。 */
+	takeFrame(events: CollisionEvent[]): CollisionEvent[] {
+		++this.frame;
+		if (this.recent.length) {
+			this.recent = this.recent.filter(([, last]) => this.frame - last < CollisionCueFilter.DurationFrames);
+		}
+		if (!events.length) return events;
+		return events.filter((event): boolean => {
+			if (event.kind === CollisionEventKind.StoneCentralBody) return true;
+			for (const pair of this.recent) {
+				const prior = pair[0];
+				if ((prior.firstBody === event.firstBody && prior.secondBody === event.secondBody)
+					|| (prior.firstBody === event.secondBody && prior.secondBody === event.firstBody)) {
+					pair[1] = this.frame;
+					return false;
+				}
+			}
+			this.recent.push([event, this.frame]);
+			return true;
+		});
+	}
+}
+
 /** 実ゲーム衝突だけから生成し、Predictionに音や演出副作用を持たせない通知です。 */
 export class CollisionPresentationEvent {
 	/** 画面へ短時間表示する英語文言です。 */

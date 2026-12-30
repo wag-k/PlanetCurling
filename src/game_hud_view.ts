@@ -3,7 +3,7 @@ import {TrajectoryVisibility} from "./game_presentation";
 import {formatCpuDifficulty, GameMode, GameSessionConfig} from "./game_session";
 import {CurlingStone, MatchController, MatchState, Player} from "./match_controller";
 import {squareSumRoot} from "./motion";
-import {orb} from "./orb_view";
+import {orb, setOrbType} from "./orb_view";
 import {calculateCurrentLayout, LayoutMode, LayoutRect, ResponsiveLayout} from "./responsive_layout";
 import {ResultView} from "./result_view";
 import {ScoreDetailKind, ScoreDetailRow, ScoreDetailsModel} from "./score_details";
@@ -12,6 +12,8 @@ import {ActionButton, label, palette, Panel, setLabel} from "./ui";
 
 /** 暫定得点と終了済みEndの合計を混同しないよう、チーム別に上下2行で表示します。 */
 class TeamScore {
+	/** 現在のチームの選択を示す通常顔です。 */
+	private readonly icon: g.Sprite;
 	/** 現在エンドの得点です。 */
 	private readonly current: g.Label;
 	/** 確定済みエンドの合計だけを表示します。 */
@@ -26,7 +28,7 @@ class TeamScore {
 		this.red = owner === Player.Red;
 		const color: string = this.red ? palette.red : palette.blue;
 		new Panel(parent, rect, this.red ? "#35182e" : "#0e2851", this.red ? "#a04359" : "#236cbb");
-		orb(parent, 44, owner, rect.x + 32, rect.y + 30);
+		this.icon = orb(parent, 44, owner, rect.x + 32, rect.y + 30);
 		this.team = label(parent, bold, rect.area(60, 8, rect.width - 70, 42), "", layout.statusFontSize, color, "left");
 		label(parent, font, rect.area(16, 52, rect.width - 92, 46), "This end", layout.bodyFontSize, palette.white, "left");
 		this.current = label(parent, bold, rect.area(rect.width - 84, 43, 68, 58), "", layout.scoreFontSize, palette.white, "right");
@@ -38,6 +40,8 @@ class TeamScore {
 
 	/** 数値はすべてControllerが確定または評価したものを表示します。 */
 	update(controller: MatchController, vsCpu: boolean): void {
+		const owner: Player = this.red ? Player.Red : Player.Blue;
+		setOrbType(this.icon, owner, controller.planetFor(owner));
 		const role: string = vsCpu ? this.red ? "  /  YOU" : "  /  CPU" : "";
 		setLabel(this.team, (this.red ? "RED" : "BLUE") + role);
 		setLabel(this.current, String(this.red ? controller.currentEndRedScore : controller.currentEndBlueScore));
@@ -73,6 +77,8 @@ export class GameHudView {
 	private readonly end: g.Label;
 	/** モードと難易度です。 */
 	private readonly mode: g.Label;
+	/** 試合を通じて共通のステージ名です。 */
+	private readonly stage: g.Label;
 	/** 現在の手番です。 */
 	private readonly turn: g.Label;
 	/** 個人投数とエンド内の投数です。 */
@@ -139,6 +145,7 @@ export class GameHudView {
 		this.scoreDetailsButton = new ActionButton(root, bold, layout.scoreDetailsButtonRect, "SCORE DETAILS", layout.statusFontSize);
 		this.rulesButton = new ActionButton(root, bold, layout.rulesButtonRect, "RULES", layout.buttonFontSize, "normal", "book");
 		this.addBoardKey(root, layout, font);
+		this.stage = label(root, bold, layout.stageNameRect, "", layout.statusFontSize, palette.ice, "right");
 		this.notice = label(root, bold, layout.turnOverlayRect, "", layout.turnFontSize);
 		this.result = new ResultView(root, bold, layout);
 	}
@@ -171,6 +178,7 @@ export class GameHudView {
 
 	/** 物理進行中と手番・状態の切替時に、チーム合計と各投球の値を一緒に同期します。 */
 	private updateScores(vsCpu: boolean): void {
+		setLabel(this.stage, this.controller.setup.stage.name);
 		this.red.update(this.controller, vsCpu);
 		this.blue.update(this.controller, vsCpu);
 		ScoreDetailsModel.fromMatchController(this.controller).rows.forEach((row: ScoreDetailRow, index: number): void => {

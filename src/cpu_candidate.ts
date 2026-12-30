@@ -1,6 +1,6 @@
 import {CpuSettings} from "./cpu_settings";
 import {CpuDifficulty} from "./game_session";
-import {calculateLaunchVelocity} from "./input_velocity";
+import {planetLaunchVelocity, PlanetType, planetTypes} from "./match_setup";
 import {Velocity} from "./motion";
 
 /** 人間と同じ入力変換で生成した、決定論的なCPU投球候補です。 */
@@ -58,14 +58,14 @@ export class CpuCandidateGenerator {
 	}
 
 	/** 難易度の方向数×速度数を、angle優先の決定的な順序で返します。 */
-	generateGlobalCandidates(difficulty: CpuDifficulty): CpuShotCandidate[] {
+	generateGlobalCandidates(difficulty: CpuDifficulty, type: PlanetType = planetTypes[0]): CpuShotCandidate[] {
 		const config = CpuSettings.getCandidateConfig(difficulty);
 		const candidates: CpuShotCandidate[] = [];
 		for (let directionIndex: number = 0; directionIndex < config.directionCount; directionIndex += 1) {
 			const angle: number = 2 * Math.PI * directionIndex / config.directionCount;
 			for (let speedIndex: number = 1; speedIndex <= config.speedCount; speedIndex += 1) {
 				candidates.push(this.createCandidate(angle,
-					this.maxVirtualDragPixels * speedIndex / config.speedCount));
+					this.maxVirtualDragPixels * speedIndex / config.speedCount, type));
 			}
 		}
 		return candidates;
@@ -75,7 +75,8 @@ export class CpuCandidateGenerator {
 	generateRefinementCandidates(
 		difficulty: CpuDifficulty,
 		globalBest: CpuShotCandidate,
-		existingCandidates: CpuShotCandidate[]
+		existingCandidates: CpuShotCandidate[],
+		type: PlanetType = planetTypes[0]
 	): CpuShotCandidate[] {
 		const config = CpuSettings.getCandidateConfig(difficulty);
 		if (config.refinementGridSize <= 0) return [];
@@ -103,7 +104,7 @@ export class CpuCandidateGenerator {
 			for (let speedOffset: number = 0; speedOffset < size; speedOffset += 1) {
 				const magnitude: number = minimumMagnitude + speedOffset *
 					(maximumMagnitude - minimumMagnitude) / (size - 1);
-				const candidate: CpuShotCandidate = this.createCandidate(angle, magnitude);
+				const candidate: CpuShotCandidate = this.createCandidate(angle, magnitude, type);
 				const key: string = this.createKey(candidate);
 				if (seen[key]) continue;
 				seen[key] = true;
@@ -114,7 +115,7 @@ export class CpuCandidateGenerator {
 	}
 
 	/** 指定極座標をvirtual dragへ変換し、既存入力関数だけで候補速度を生成します。 */
-	private createCandidate(angleRadians: number, magnitudePixels: number): CpuShotCandidate {
+	private createCandidate(angleRadians: number, magnitudePixels: number, type: PlanetType): CpuShotCandidate {
 		const dragX: number = Math.cos(angleRadians) * magnitudePixels;
 		const dragY: number = Math.sin(angleRadians) * magnitudePixels;
 		return new CpuShotCandidate(
@@ -122,7 +123,7 @@ export class CpuCandidateGenerator {
 			dragY,
 			magnitudePixels,
 			this.normalizeAngle(angleRadians),
-			calculateLaunchVelocity(dragX, dragY, this.worldWidthMetres, this.viewportWidthPixels)
+			planetLaunchVelocity(type, dragX, dragY, this.worldWidthMetres, this.viewportWidthPixels)
 		);
 	}
 

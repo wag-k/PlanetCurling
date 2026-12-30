@@ -1,3 +1,5 @@
+import {MatchSetup} from "./match_setup";
+
 /** 1台での2人対戦と、BlueをCPUが担当する1人用対戦を表します。 */
 export enum GameMode {
 	/** RedとBlueの両方を人間が操作する従来モードです。 */
@@ -16,8 +18,10 @@ export enum CpuDifficulty {
 	Hard = "Hard"
 }
 
-/** ゲームルールや物理設定から独立して、Rematch後も維持する対戦設定です。 */
+/** タイトルで選び、Rematch後も維持する対戦設定です。 */
 export class GameSessionConfig {
+	/** 次の試合で両チームが使う惑星と共有ステージです。 */
+	setup: MatchSetup = new MatchSetup();
 	/** 現在選択中の対戦モードです。 */
 	gameMode: GameMode;
 	/** Vs CPUで使用する候補探索難易度です。 */
