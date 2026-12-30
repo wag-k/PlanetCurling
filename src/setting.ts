@@ -24,9 +24,15 @@ export class Setting {
 		return 900 * Setting.SecondsPerDay;
 	}
 
-	/** 1投のリリース後に物理世界を進める固定ゲーム内時間（10年）です。 */
+	/** 1投ごとの標準の進行年数です。ゲーム内の1年は365日です。 */
+	static readonly DefaultShotYears: number = 20;
+
+	/** タイトルで選べる1投の進行年数です。全候補を6時間の固定刻みで完走できます。 */
+	static readonly ShotYearOptions: readonly number[] = [10, Setting.DefaultShotYears, 30];
+
+	/** 初期設定の1投で進める秒数です。試合中は選択済みのMatchSetupを参照します。 */
 	static get SimulationDurationPerShotSeconds(): number {
-		return 10 * Setting.SecondsPerYear;
+		return Setting.DefaultShotYears * Setting.SecondsPerYear;
 	}
 
 	/** ドラッグから求めた基準速度へ最後に掛ける、ゲームプレイ調整用の倍率です。 */
@@ -39,9 +45,9 @@ export class Setting {
 		return Setting.SecondsPerYear;
 	}
 
-	/** 照準中に本番と同じ物理で予測する期間（10ゲーム年）です。 */
+	/** 初期設定の予測期間（秒）は本番1投と共通です。 */
 	static get PredictionDurationSeconds(): number {
-		return 10 * Setting.SecondsPerYear;
+		return Setting.SimulationDurationPerShotSeconds;
 	}
 
 	/** 予測軌道と実軌跡を描画点へ間引くゲーム内時間間隔（10日）です。 */

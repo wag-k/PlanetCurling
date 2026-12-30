@@ -24,7 +24,7 @@ export class Universe {
 	/** 入力速度の換算に使用する画面幅（px）です。 */
 	readonly viewportWidthPixels: number;
 
-	/** 本番世界をcloneし、同じ積分器・6時間dtで10年先を計算する予測器です。 */
+	/** 本番世界をcloneし、同じ積分器・6時間dtで選択した年数の先を計算する予測器です。 */
 	readonly trajectoryPredictor: TrajectoryPredictor;
 
 	/** 同じAiming盤面で予測済みのドラッグx（px）です。 */
@@ -155,7 +155,8 @@ export class Universe {
 			this.matchController.simulationRunner.world,
 			activeBody,
 			launchVelocity,
-			this.matchController.simulationRunner.getCollisionSystem()
+			this.matchController.simulationRunner.getCollisionSystem(),
+			this.matchController.setup.shotDurationSeconds
 		);
 		this.matchController.setActiveStonePredictedTrajectory(points);
 		this.pendingPrediction = false;

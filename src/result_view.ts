@@ -1,5 +1,6 @@
 import {formatMatchResultForMode} from "./game_presentation";
 import {GameMode} from "./game_session";
+import {GameText} from "./language";
 import {MatchController, MatchState, Player} from "./match_controller";
 import {orb, setOrbType} from "./orb_view";
 import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
@@ -15,6 +16,8 @@ export class ResultView {
 	readonly nextEndButton: ActionButton;
 	/** 非表示時にボタンもまとめて入力対象から外すルートです。 */
 	private readonly root: g.E;
+	/** チーム、エンド、勝敗の表示言語です。 */
+	private readonly copy: GameText;
 	/** エンド完了または試合の勝敗です。 */
 	private readonly title: g.Label;
 	/** 次のエンドの先手を案内します。 */
@@ -25,7 +28,9 @@ export class ResultView {
 	private readonly icons: g.Sprite[] = [];
 
 	/** 盤面中央を覆い、右側の得点内訳・ルールはいつでも開けるようにします。 */
-	constructor(parent: g.E, bold: g.Font, layout: ResponsiveLayout) {
+	constructor(parent: g.E, bold: g.Font, layout: ResponsiveLayout, copy: GameText) {
+		this.copy = copy;
+		const t = copy.t;
 		const scene: g.Scene = parent.scene;
 		const root = this.root = new g.E({scene, parent});
 		const board: LayoutRect = layout.boardRect;
@@ -40,10 +45,10 @@ export class ResultView {
 		[Player.Red, Player.Blue].forEach((player: Player, index: number): void => {
 			const x: number = firstColumn + index * teamWidth;
 			this.icons.push(orb(root, 38, player, table.x + x + 26, table.y + 24));
-			label(root, bold, table.area(x + 38, 0, teamWidth - 44, 46), player.toUpperCase(),
+			label(root, bold, table.area(x + 38, 0, teamWidth - 44, 46), t(player.toUpperCase(), player === Player.Red ? "赤" : "青"),
 				layout.bodyFontSize, player === Player.Red ? palette.red : palette.blue);
 		});
-		["END 1", "END 2", "MATCH TOTAL"].forEach((name: string, index: number): void => {
+		[copy.end(1), copy.end(2), t("MATCH TOTAL", "合計得点")].forEach((name: string, index: number): void => {
 			const row: LayoutRect = table.row(54 + index * 60, 58);
 			const total: boolean = index === 2;
 			if (total) new Panel(root, row, palette.control, palette.edge);
@@ -55,9 +60,10 @@ export class ResultView {
 			}));
 		});
 		this.starter = label(root, bold, box.row(326, 44), "", layout.bodyFontSize, palette.ice);
-		this.nextEndButton = new ActionButton(root, bold, layout.nextEndButtonRect, "NEXT END", layout.buttonFontSize, "primary");
-		this.rematchButton = new ActionButton(root, bold, layout.rematchButtonRect, "REMATCH", layout.buttonFontSize, "primary");
-		this.changeModeButton = new ActionButton(root, bold, layout.changeModeButtonRect, "CHANGE MODE", layout.buttonFontSize);
+		this.nextEndButton = new ActionButton(root, bold, layout.nextEndButtonRect,
+			t("NEXT END", "次のエンドへ"), layout.buttonFontSize, "primary");
+		this.rematchButton = new ActionButton(root, bold, layout.rematchButtonRect, t("REMATCH", "もう一度"), layout.buttonFontSize, "primary");
+		this.changeModeButton = new ActionButton(root, bold, layout.changeModeButtonRect, t("CHANGE MODE", "タイトルへ"), layout.buttonFontSize);
 		root.hide();
 	}
 
@@ -79,15 +85,15 @@ export class ResultView {
 		setLabel(this.rows[2][0], String(match.totalRedScore));
 		setLabel(this.rows[2][1], String(match.totalBlueScore));
 		if (next) {
-			setLabel(this.title, "END " + match.currentEndNumber + " COMPLETE");
-			const nextPlayer: string = match.currentEndStartingPlayer === Player.Red ? "BLUE" : "RED";
-			setLabel(this.starter, nextPlayer + " STARTS NEXT END");
+			setLabel(this.title, this.copy.end(match.currentEndNumber) + this.copy.t(" COMPLETE", "終了"));
+			const nextPlayer = match.currentEndStartingPlayer === Player.Red ? this.copy.t("BLUE", "青") : this.copy.t("RED", "赤");
+			setLabel(this.starter, this.copy.t(nextPlayer + " STARTS NEXT END", "次のエンドは" + nextPlayer + "が先攻です"));
 			this.nextEndButton.show();
 			this.rematchButton.hide();
 			this.changeModeButton.hide();
 		} else {
-			setLabel(this.title, formatMatchResultForMode(match.result!, mode));
-			setLabel(this.starter, "FINAL SCORE");
+			setLabel(this.title, formatMatchResultForMode(match.result!, mode, this.copy));
+			setLabel(this.starter, this.copy.t("FINAL SCORE", "最終結果"));
 			this.nextEndButton.hide();
 			this.rematchButton.show();
 			this.changeModeButton.show();

@@ -7,7 +7,6 @@ import {OrbitEvaluation, OrbitScoreEvaluator} from "./orbit_score";
 import {createPhysicsIntegrator, PhysicsIntegratorKind} from "./physics_integrator";
 import {PhysicsWorld, PhysicsWorldClone} from "./physics_world";
 import {Planet} from "./planet";
-import {Setting} from "./setting";
 import {SimulationRunner} from "./simulation_runner";
 
 /** CPUがAiming開始時点で参照できるStone所有者・投球状態の不変snapshotです。 */
@@ -69,7 +68,7 @@ export class CpuSimulationContext {
 			controller.stones.map((stone: CurlingStone): CpuStoneSnapshot => new CpuStoneSnapshot(stone)),
 			controller.simulationRunner.getIntegrator().kind,
 			controller.simulationRunner.physicsStepSeconds,
-			Setting.SimulationDurationPerShotSeconds,
+			controller.setup.shotDurationSeconds,
 			controller.scoreEvaluator,
 			controller.planetFor(Player.Blue)
 		);
@@ -107,17 +106,17 @@ export class CpuFinalStoneState {
 	readonly owner: Player;
 	/** 所有者内の投球番号です。 */
 	readonly shotNumber: number;
-	/** 10年後もclone世界へ存在する場合はtrueです。 */
+	/** 1投後もclone世界へ存在する場合はtrueです。 */
 	readonly isPresent: boolean;
-	/** 10年後のx座標（m）です。吸収時はundefinedです。 */
+	/** 1投後のx座標（m）です。吸収時はundefinedです。 */
 	readonly xMetres?: number;
-	/** 10年後のy座標（m）です。吸収時はundefinedです。 */
+	/** 1投後のy座標（m）です。吸収時はundefinedです。 */
 	readonly yMetres?: number;
-	/** 10年後のx速度（m/s）です。吸収時はundefinedです。 */
+	/** 1投後のx速度（m/s）です。吸収時はundefinedです。 */
 	readonly velocityXMetresPerSecond?: number;
-	/** 10年後のy速度（m/s）です。吸収時はundefinedです。 */
+	/** 1投後のy速度（m/s）です。吸収時はundefinedです。 */
 	readonly velocityYMetresPerSecond?: number;
-	/** 10年後の0～3点です。未投球・吸収は0です。 */
+	/** 1投後の0～3点です。未投球・吸収は0です。 */
 	readonly points: number;
 	/** OnePoint境界を基準にした0～1の連続軌道品質です。 */
 	readonly orbitQuality: number;
@@ -141,7 +140,7 @@ export class CpuFinalStoneState {
 	}
 }
 
-/** 10年後の盤面全体をutilityへ変換する集計値です。 */
+/** 1投後の盤面全体をutilityへ変換する集計値です。 */
 export class CpuBoardMetrics {
 	/** Blue CPU全Stoneの最終得点です。 */
 	readonly cpuScore: number;
@@ -153,9 +152,9 @@ export class CpuBoardMetrics {
 	readonly cpuOrbitQuality: number;
 	/** Red Human全Stoneの連続軌道品質合計です。 */
 	readonly humanOrbitQuality: number;
-	/** 今回の10年で新たに吸収されたHuman Stone数です。 */
+	/** 今回の1投で新たに吸収されたHuman Stone数です。 */
 	readonly newlyAbsorbedHumanCount: number;
-	/** 今回の10年で新たに吸収された既存CPU Stone数です。 */
+	/** 今回の1投で新たに吸収された既存CPU Stone数です。 */
 	readonly newlyAbsorbedCpuExistingCount: number;
 	/** 今回のCPU active Stoneが吸収された場合は1、残存なら0です。 */
 	readonly activeStoneAbsorbed: number;
@@ -192,7 +191,7 @@ export class CpuBoardEvaluator {
 		this.weights = weights;
 	}
 
-	/** 10年後の盤面全体metricsを大きいほど良いutilityへ変換します。 */
+	/** 1投後の盤面全体metricsを大きいほど良いutilityへ変換します。 */
 	evaluate(metrics: CpuBoardMetrics): number {
 		return this.weights.scoreDifference * (metrics.cpuScore - metrics.humanScore)
 			+ this.weights.orbitQualityDifference *
@@ -203,7 +202,7 @@ export class CpuBoardEvaluator {
 	}
 }
 
-/** 1候補の10年後盤面、utility、parity診断値を保持します。 */
+/** 1候補の1投後盤面、utility、parity診断値を保持します。 */
 export class CpuCandidateResult {
 	/** 評価したvirtual dragと初速度です。 */
 	readonly candidate: CpuShotCandidate;
@@ -228,7 +227,7 @@ export class CpuCandidateResult {
 	}
 }
 
-/** Current PhysicsWorldをdeep cloneし、本番と同じ物理で1候補だけを10年進めます。 */
+/** Current PhysicsWorldをdeep cloneし、本番と同じ物理で1候補だけを選択年数分進めます。 */
 export class CpuShotSimulator {
 	/** 盤面全体をutilityへ変換する副作用のない評価器です。 */
 	readonly boardEvaluator: CpuBoardEvaluator;

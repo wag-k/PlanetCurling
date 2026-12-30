@@ -1,9 +1,10 @@
+import {GameText} from "./language";
 import {MatchController, Player} from "./match_controller";
 import {orb, setOrbType} from "./orb_view";
-import {LayoutRect, ResponsiveLayout} from "./responsive_layout";
+import {LayoutRect} from "./responsive_layout";
 import {RulesVisibility, ScoreDetailsOverlayState} from "./rules_state";
 import {formatScoreDistanceAu, ScoreDetailKind, ScoreDetailRow, ScoreDetailsModel} from "./score_details";
-import {label, ModalFrame, palette, Panel, setLabel} from "./ui";
+import {GameScreen, label, ModalFrame, palette, Panel, setLabel} from "./ui";
 
 /** 現在Endの投球を、位置誤差・速度ペナルティ・実効誤差・得点の順に比較する読み取り専用の表です。 */
 export class ScoreDetailsOverlayView implements RulesVisibility {
@@ -11,6 +12,8 @@ export class ScoreDetailsOverlayView implements RulesVisibility {
 	private readonly state: ScoreDetailsOverlayState = new ScoreDetailsOverlayState();
 	/** スコア内訳の読み取り元です。 */
 	private readonly controller: MatchController;
+	/** 表の見出しと行記号に使う言語です。 */
+	private readonly copy: GameText;
 	/** 背面を覆う共通の枠とタイトルです。 */
 	private readonly frame: ModalFrame;
 	/** 赤・青の各行で再利用するラベルです。 */
@@ -19,14 +22,18 @@ export class ScoreDetailsOverlayView implements RulesVisibility {
 	private readonly icons: g.Sprite[] = [];
 
 	/** 列の幅は見出しと数値で共通にし、チームごとの背景色だけを変えます。 */
-	constructor(scene: g.Scene, font: g.Font, bold: g.Font, layout: ResponsiveLayout, controller: MatchController) {
+	constructor(screen: GameScreen, controller: MatchController) {
+		const {scene, layout, font, bold, copy} = screen;
+		this.copy = copy;
+		const t = copy.t;
 		this.controller = controller;
 		const box: LayoutRect = layout.scoreDetailsOverlayRect;
-		this.frame = new ModalFrame(scene, bold, layout, box, layout.scoreDetailsCloseButtonRect, (): void => this.close());
+		this.frame = new ModalFrame(screen, box, layout.scoreDetailsCloseButtonRect, (): void => this.close());
 		const root: g.E = this.frame.root;
 		const table: LayoutRect = layout.scoreDetailsTableRect;
 		const height: number = Math.floor(table.height / (controller.maximumShotsPerEnd + 1));
-		const headings: string[] = ["STONE", "POS ERR", "SPEED PEN. (AU eq.)", "EFFECTIVE", "PTS"];
+		const headings: string[] = copy.ja ? ["投球", "位置のずれ", "速度ペナルティ（AU）", "実効誤差", "得点"]
+			: ["STONE", "POS ERR", "SPEED PEN. (AU eq.)", "EFFECTIVE", "PTS"];
 		const columns: number[] = [0, 0.15, 0.35, 0.62, 0.85, 1].map((ratio: number): number => Math.round(table.width * ratio));
 		/** 見出し行が0、1投目以降が1から始まるセルの表示矩形です。 */
 		function cell(row: number, column: number): LayoutRect {
@@ -50,11 +57,14 @@ export class ScoreDetailsOverlayView implements RulesVisibility {
 					key ? color : palette.white);
 			}));
 		}
-		label(root, bold, box.row(554, 40, 28), "Effective error = position error + radial-speed penalty",
+		label(root, bold, box.row(554, 40, 28),
+			t("Effective error = position error + radial-speed penalty", "実効誤差 ＝ 位置のずれ ＋ 太陽に近づく・遠ざかる速度のペナルティ"),
 			layout.rulesHeadingFontSize, palette.gold);
-		label(root, font, box.row(596, 34, 28), "The rings show position only. Scores use unrounded values.",
+		label(root, font, box.row(596, 34, 28),
+			t("The rings show position only. Scores use unrounded values.", "リングは位置だけの目安です。得点は表示用に丸める前の数値で決まります。"),
 			layout.rulesBodyFontSize, palette.white);
-		label(root, font, box.row(632, 32, 28), "ABS = absorbed by the Sun (0 points)     /     - = no value",
+		label(root, font, box.row(632, 32, 28),
+			t("ABS = absorbed by the Sun (0 points)     /     - = no value", "吸収 ＝ 太陽に吸収（0点）　／　- ＝ 記録なし"),
 			layout.rulesDetailFontSize, palette.muted);
 	}
 
@@ -66,7 +76,7 @@ export class ScoreDetailsOverlayView implements RulesVisibility {
 	/** 開いた時点で一度だけ既存の計算結果を読み取ります。 */
 	show(): void {
 		const model: ScoreDetailsModel = ScoreDetailsModel.fromMatchController(this.controller);
-		setLabel(this.frame.title, "SCORE DETAILS   /   END " + model.endNumber);
+		setLabel(this.frame.title, this.copy.t("SCORE DETAILS", "得点の内訳") + "   /   " + this.copy.end(model.endNumber));
 		model.rows.forEach((row: ScoreDetailRow, i: number): void => {
 			const owner: Player = i < this.controller.shotsPerPlayerPerEnd ? Player.Red : Player.Blue;
 			setOrbType(this.icons[i], owner, this.controller.planetFor(owner));
@@ -84,10 +94,11 @@ export class ScoreDetailsOverlayView implements RulesVisibility {
 
 	/** 1 StoneのSI単位内訳を固定列のAU表記へ変換します。 */
 	private formatRow(row: ScoreDetailRow): string[] {
-		if (row.kind === ScoreDetailKind.Unreleased) return [row.stoneId, "-", "-", "-", "-"];
-		if (row.kind === ScoreDetailKind.Absorbed) return [row.stoneId, "ABS", "-", "-", "0"];
+		const id: string = this.copy.stone(row.stoneId);
+		if (row.kind === ScoreDetailKind.Unreleased) return [id, "-", "-", "-", "-"];
+		if (row.kind === ScoreDetailKind.Absorbed) return [id, this.copy.t("ABS", "吸収"), "-", "-", "0"];
 		return [
-			row.stoneId,
+			id,
 			formatScoreDistanceAu(row.evaluation!.radialDistanceErrorMetres),
 			formatScoreDistanceAu(row.evaluation!.radialVelocityPenaltyMetres),
 			formatScoreDistanceAu(row.evaluation!.effectiveOrbitErrorMetres),

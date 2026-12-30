@@ -1,4 +1,5 @@
 import {planetTypes, stages} from "../src/match_setup";
+import {Setting} from "../src/setting";
 import {calculateCurrentLayout, LayoutMode, LayoutRect, ResponsiveLayout} from "../src/responsive_layout";
 
 describe("ResponsiveLayout", (): void => {
@@ -109,6 +110,16 @@ describe("ResponsiveLayout", (): void => {
 		);
 
 		expect(layout.hudRect.contains(layout.scoreRect)).toBe(true);
+		expect(layout.hudRect.contains(layout.pauseButtonRect)).toBe(true);
+		expect(layout.pauseButtonRect.x).toBeGreaterThan(layout.matchHeaderRect.right);
+		expect(layout.pauseButtonRect.bottom).toBeLessThan(layout.scoreRect.y);
+		expect(layout.screenRect.contains(layout.pauseOverlayRect)).toBe(true);
+		expect(layout.pauseOverlayRect.contains(layout.resumeButtonRect)).toBe(true);
+		expect(layout.pauseOverlayRect.contains(layout.quitButtonRect)).toBe(true);
+		expect(layout.resumeButtonRect.right).toBeLessThan(layout.quitButtonRect.x);
+		for (const button of [layout.pauseButtonRect, layout.resumeButtonRect, layout.quitButtonRect]) {
+			expect(button.height).toBeGreaterThanOrEqual(64);
+		}
 		expect(layout.hudRect.contains(layout.turnRect)).toBe(true);
 		expect(layout.hudRect.contains(layout.progressRect)).toBe(true);
 		expect(layout.hudRect.contains(layout.stoneStatusRect)).toBe(true);
@@ -156,6 +167,12 @@ describe("ResponsiveLayout", (): void => {
 			expect(layout.boardRect.contains(layout.stageNameRect)).toBe(true);
 			expect(layout.stageNameRect.x).toBeGreaterThan(layout.turnOverlayRect.right);
 			const buttons = [setup.apply, setup.reset, setup.cancel];
+			Setting.ShotYearOptions.forEach((_, i): void => {
+				const years = setup.column(setup.years, i, Setting.ShotYearOptions.length);
+				expect(setup.header.contains(years)).toBe(true);
+				expect(years.bottom).toBeLessThan(setup.planets.y);
+				buttons.push(years);
+			});
 			planetTypes.forEach((_, i): void => {
 				const card = setup.column(setup.planets, i, planetTypes.length);
 				const red = setup.teamButton(card, true);
@@ -192,6 +209,10 @@ describe("ResponsiveLayout", (): void => {
 			layout.vsCpuButtonRect, layout.localTwoPlayerButtonRect, layout.howToPlayButtonRect
 		];
 		expect(layout.screenRect.contains(layout.logoRect)).toBe(true);
+		expect(layout.screenRect.contains(layout.languageButtonRect)).toBe(true);
+		expect(layout.languageButtonRect.x).toBeGreaterThan(layout.logoRect.right);
+		expect(layout.languageButtonRect.height).toBeGreaterThanOrEqual(64);
+		expect(layout.languageButtonRect.bottom).toBeLessThan(layout.setup.open.y);
 		buttons.forEach((rect, index): void => {
 			expect(rect.height).toBeGreaterThanOrEqual(64);
 			expect(rect.y).toBeGreaterThan(layout.logoRect.bottom);

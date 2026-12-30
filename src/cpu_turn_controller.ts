@@ -152,7 +152,8 @@ export class CpuTurnController {
 			this.matchController.simulationRunner.world,
 			this.matchController.activeStone.body,
 			best.candidate.velocity,
-			this.matchController.simulationRunner.getCollisionSystem()
+			this.matchController.simulationRunner.getCollisionSystem(),
+			this.matchController.setup.shotDurationSeconds
 		);
 		this.matchController.setActiveStonePredictedTrajectory(points);
 		this.previewFramesRemaining = CpuSettings.PreviewFrames;

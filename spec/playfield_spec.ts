@@ -142,6 +142,22 @@ describe("PlanetCurling playfield", (): void => {
 		tap(context, client, setup.column(setup.stages, index, stages.length));
 	}
 
+	/** 画面に並ぶゲーム年の選択肢をタップします。 */
+	function chooseYears(years: number): void {
+		const options = Setting.ShotYearOptions;
+		tap(context, client, layout.setup.column(layout.setup.years, options.indexOf(years), options.length));
+	}
+
+	/** 遊び方の3ページ目まで進み、表示期間を取得してモーダルを閉じます。 */
+	function readPlayInstructions(button: LayoutRect): string {
+		tap(context, client, button);
+		tap(context, client, layout.rulesNextButtonRect);
+		tap(context, client, layout.rulesNextButtonRect);
+		const result = texts().join(" ");
+		tap(context, client, layout.rulesCloseButtonRect);
+		return result;
+	}
+
 	/** 参照画像で判別し、色や大きさが似た他の天体は除きます。 */
 	function sprites(id: string): g.Sprite[] {
 		const sheet = scene.asset.getImageById(id);
@@ -182,8 +198,8 @@ describe("PlanetCurling playfield", (): void => {
 		tap(context, client, setup.apply);
 		expect(sprites("planets")).toHaveLength(0);
 		tap(context, client, layout.vsCpuButtonRect);
-		expect(texts()).toContain("CLASSIC");
-		expect(texts()).not.toContain("HIGH GRAVITY");
+		expect(texts()).toContain("HIGH GRAVITY");
+		expect(texts()).not.toContain("CLASSIC");
 		expect(texts()).toContain("YOUR TURN");
 		expect(boardPlanets()).toHaveLength(1);
 	});
@@ -259,6 +275,138 @@ describe("PlanetCurling playfield", (): void => {
 		expect(stoneInputs()).toHaveLength(0);
 		tap(context, client, layout.localTwoPlayerButtonRect);
 		expect(stoneInputs()).toHaveLength(1);
+	});
+
+	it("言語だけを切り替え、選んだ年数・惑星・難易度を保って日本語で対戦できる", (): void => {
+		tap(context, client, layout.hardDifficultyButtonRect);
+		tap(context, client, layout.setup.open);
+		chooseYears(30);
+		choosePlanet(1, true);
+		chooseStage(3);
+		tap(context, client, layout.setup.apply);
+		tap(context, client, layout.languageButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["English", "対戦設定", "小惑星帯", "30年", "CPU対戦", "ふたりで対戦"]));
+		expect(texts()).not.toContain("LOCAL 2P");
+		tap(context, client, layout.setup.open);
+		expect(texts()).toEqual(expect.arrayContaining(["1投の年数", "質量", "初速", "赤  /  ミント", "太陽質量 1.6倍"]));
+		tap(context, client, layout.setup.cancel);
+		expect(readPlayInstructions(layout.howToPlayButtonRect)).toContain("30年進みます");
+		tap(context, client, layout.vsCpuButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["CPU戦  /  むずかしい", "あなたの番", "中断", "目標軌道", "3点", "赤1    -"]));
+		tap(context, client, layout.predictionButtonRect);
+		expect(texts()).toContain("予測線  非表示");
+		tap(context, client, layout.scoreDetailsButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["得点の内訳   /   第1エンド", "位置のずれ", "実効誤差", "青3"]));
+		tap(context, client, layout.scoreDetailsCloseButtonRect);
+		tap(context, client, layout.pauseButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["試合を中断中", "再開", "試合を終了してタイトルへ"]));
+		tap(context, client, layout.quitButtonRect);
+		tap(context, client, layout.languageButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["日本語", "ASTEROID BELT", "30 YR"]));
+		expect(texts()).not.toContain("対戦設定");
+		expect(scene.children).toHaveLength(1);
+		tap(context, client, layout.vsCpuButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["VS CPU   /   HARD", "PREDICTION  OFF", "TRAILS  ON"]));
+		expect(stoneInputs()).toHaveLength(1);
+	});
+
+	it("言語ボタンを押したまま別の指で試合を始めても対戦を破棄しない", (): void => {
+		const button = layout.languageButtonRect;
+		client.sendPointDown(button.x + 20, button.y + 20, 2);
+		context.step();
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		const input = stoneInputs()[0];
+		client.sendPointUp(button.x + 20, button.y + 20, 2);
+		context.step();
+		expect(texts()).toContain("RED TURN");
+		expect(stoneInputs()).toEqual([input]);
+	});
+
+	it("設定で年数を変更するとタイトル・ルール・予測・進行・次の手番に反映する", (): void => {
+		const setup = layout.setup;
+		expect(texts()).toContain("20 YR");
+		expect(readPlayInstructions(layout.howToPlayButtonRect)).toContain("20 game years");
+		tap(context, client, setup.open);
+		chooseYears(30);
+		tap(context, client, setup.apply);
+		expect(texts()).toContain("30 YR");
+		tap(context, client, setup.open);
+		chooseYears(10);
+		tap(context, client, setup.cancel);
+		expect(texts()).toContain("30 YR");
+		tap(context, client, setup.open);
+		tap(context, client, setup.reset);
+		tap(context, client, setup.apply);
+		expect(texts()).toContain("20 YR");
+		tap(context, client, setup.open);
+		chooseYears(10);
+		chooseStage(0);
+		choosePlanet(1, false);
+		tap(context, client, setup.apply);
+		expect(readPlayInstructions(layout.howToPlayButtonRect)).toContain("10 game years");
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		expect(readPlayInstructions(layout.rulesButtonRect)).toContain("10 game years");
+		const stone = stoneInputs()[0];
+		const x = stone.x + stone.width / 2;
+		const y = stone.y + stone.height / 2;
+		client.sendPointDown(x, y, 1);
+		client.sendPointMove(x - 150, y + 100, 1);
+		client.sendPointUp(x - 150, y + 100, 1);
+		context.step();
+		const trail = visibleEntities(scene).find(node => "stone" in node) as g.E & {stone: CurlingStone};
+		const path = trail.stone.predictedTrajectory;
+		expect(path[path.length - 1].elapsedSeconds).toBe(10 * Setting.SecondsPerYear);
+		expect(texts().some(text => text.indexOf("Year ") === 0 && text.endsWith(" / 10.0"))).toBe(true);
+		const frames = Math.ceil(10 * Setting.SecondsPerYear / Setting.SimulationSecondsPerSecond * client.game!.fps);
+		for (let i = 0; i < frames; ++i) context.step();
+		expect(trail.stone.actualTrajectory).toEqual(path);
+		expect(texts()).toContain("BLUE TURN");
+	});
+
+	it("中断は背面入力・年数・発射演出を止め、再開とタイトルへの終了を選べる", (): void => {
+		tap(context, client, layout.setup.open);
+		chooseYears(30);
+		choosePlanet(1, false);
+		chooseStage(0);
+		tap(context, client, layout.setup.apply);
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		const stone = stoneInputs()[0];
+		const area = new LayoutRect(stone.x, stone.y, stone.width, stone.height);
+		tap(context, client, layout.pauseButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["GAME PAUSED", "RESUME", "QUIT TO TITLE"]));
+		tap(context, client, area);
+		tap(context, client, layout.rulesButtonRect);
+		expect(texts()).not.toContain("1 / 4");
+		expect(texts()).toContain("RED TURN");
+		const quit = layout.quitButtonRect;
+		client.sendPointDown(quit.x + 30, quit.y + 30, 1);
+		client.sendPointUp(quit.right + 30, quit.bottom + 30, 1);
+		context.step();
+		expect(texts()).toContain("GAME PAUSED");
+		tap(context, client, layout.resumeButtonRect);
+		tap(context, client, area);
+		const year = texts().find(text => text.indexOf("Year ") === 0)!;
+		expect(year).toContain("/ 30.0");
+		const red = boardPlanets()[0];
+		const scale = red.scaleY;
+		tap(context, client, layout.pauseButtonRect);
+		for (let i = 0; i < client.game!.fps; ++i) context.step();
+		expect(texts()).toContain(year);
+		expect(red.scaleY).toBe(scale);
+		tap(context, client, layout.resumeButtonRect);
+		for (let i = 0; i < 5; ++i) context.step();
+		expect(texts()).not.toContain(year);
+		expect(red.scaleY).not.toBe(scale);
+		tap(context, client, layout.pauseButtonRect);
+		tap(context, client, layout.quitButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["MATCH SETTINGS", "CLASSIC", "30 YR"]));
+		expect(texts()).not.toContain("GAME PAUSED");
+		expect(stoneInputs()).toHaveLength(0);
+		tap(context, client, layout.localTwoPlayerButtonRect);
+		expect(texts()).toEqual(expect.arrayContaining(["RED TURN", "R1    -", "END 1 / 2"]));
+		expect(texts()).not.toContain("MATCH SETTINGS");
+		expect(stoneInputs()).toHaveLength(1);
+		expect(boardPlanets()[0]).not.toBe(red);
 	});
 
 	it("投球中に得点表を開くと年数・背面操作を停止し、閉じると再開する", (): void => {
@@ -339,15 +487,32 @@ describe("PlanetCurling playfield", (): void => {
 		expect(texts()).toEqual(expect.arrayContaining(["MATCH FORMAT", "1 / 4", thinking]));
 		tap(context, client, layout.rulesCloseButtonRect);
 		expect(texts()).not.toContain(thinking);
+		const resumed = texts().find(text => text.indexOf("CPU THINKING") === 0);
+		expect(resumed).toBeDefined();
+		tap(context, client, layout.pauseButtonRect);
+		for (let i = 0; i < 10; ++i) context.step();
+		expect(texts()).toEqual(expect.arrayContaining(["GAME PAUSED", resumed]));
+		tap(context, client, layout.resumeButtonRect);
+		expect(texts()).not.toContain(resumed);
 		expect(stoneInputs()).toHaveLength(0);
 		const blue = boardPlanets().find(planet => planet.srcX === planet.srcWidth)!;
 		expect(blue.srcY).toBe(0);
-		// EASYの候補探索を進めても、予測を見せ終わるまでは目をつぶりません。
+		// headlessのstepは34msで、30fpsでは時折2フレーム進むため、実際の描画更新ごとに数えます。
+		let previewFrames = 0;
+		scene.onUpdate.add((): void => {
+			if (texts().includes("CPU READY") && !texts().includes("GAME PAUSED")) {
+				++previewFrames;
+				expect(blue).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
+			}
+		});
 		for (let i = 0; i < 60 && !texts().includes("CPU READY"); ++i) context.step();
 		expect(texts()).toContain("CPU READY");
-		for (let i = 1; i < CpuSettings.PreviewFrames; ++i) context.step();
-		expect(blue).toMatchObject({srcY: 0, scaleX: 1, scaleY: 1});
-		context.step();
+		tap(context, client, layout.pauseButtonRect);
+		for (let i = 0; i <= CpuSettings.PreviewFrames; ++i) context.step();
+		expect(texts()).toEqual(expect.arrayContaining(["GAME PAUSED", "CPU READY"]));
+		tap(context, client, layout.resumeButtonRect);
+		for (let i = 0; i < CpuSettings.PreviewFrames && blue.srcY === 0; ++i) context.step();
+		expect(previewFrames).toBe(CpuSettings.PreviewFrames);
 		expect(blue.srcY).toBe(blue.srcHeight);
 		expect(blue.scaleY).toBeLessThan(1);
 		expect(stoneInputs()).toHaveLength(0);

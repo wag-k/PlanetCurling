@@ -1,3 +1,4 @@
+import {GameText} from "./language";
 import {MatchSetup} from "./match_setup";
 
 /** 1台での2人対戦と、BlueをCPUが担当する1人用対戦を表します。 */
@@ -40,7 +41,9 @@ export class GameSessionConfig {
 	}
 }
 
-/** HUD用に難易度を短い英大文字へ変換します。 */
-export function formatCpuDifficulty(difficulty: CpuDifficulty): string {
-	return difficulty.toUpperCase();
+/** メニューとHUDに同じ難易度を表示します。 */
+export function formatCpuDifficulty(difficulty: CpuDifficulty, copy: GameText = new GameText()): string {
+	if (!copy.ja) return difficulty.toUpperCase();
+	if (difficulty === CpuDifficulty.Easy) return "かんたん";
+	return difficulty === CpuDifficulty.Hard ? "むずかしい" : "ふつう";
 }

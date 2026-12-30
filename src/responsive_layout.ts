@@ -82,6 +82,8 @@ export class SetupLayout {
 	readonly open: LayoutRect;
 	/** 見出しと選び方の一行です。 */
 	readonly header: LayoutRect;
+	/** 1投のゲーム内年数を選ぶボタン列です。 */
+	readonly years: LayoutRect;
 	/** 比較項目の見出しです。 */
 	readonly legend: LayoutRect;
 	/** 惑星の比較列を横に並べる領域です。 */
@@ -104,6 +106,7 @@ export class SetupLayout {
 		this.open = screen.area(screen.width - 556, screen.height - 146, 502, 100);
 		const content = screen.row(0, screen.height, compact ? 24 : 32);
 		this.header = content.row(0, 82);
+		this.years = this.header.area(content.width - 384, 8, 384, 66);
 		this.legend = content.area(0, 82, 174, 320);
 		this.planets = content.area(180, 82, content.width - 180, 320);
 		this.stageHint = content.row(408, 54);
@@ -162,6 +165,14 @@ export class ResponsiveLayout {
 	readonly legendRect: LayoutRect;
 	/** End番号と対戦モードの行です。 */
 	readonly matchHeaderRect: LayoutRect;
+	/** 試合の途中で中断メニューを開く操作領域です。 */
+	readonly pauseButtonRect: LayoutRect;
+	/** 中断中の説明と選択肢のパネルです。 */
+	readonly pauseOverlayRect: LayoutRect;
+	/** 中断時点から試合を再開します。 */
+	readonly resumeButtonRect: LayoutRect;
+	/** 進行中の試合だけを破棄してタイトルへ戻ります。 */
+	readonly quitButtonRect: LayoutRect;
 	/** Red / Blue得点を配置する領域です。 */
 	readonly scoreRect: LayoutRect;
 	/** TurnとShotを配置する領域です。 */
@@ -190,6 +201,8 @@ export class ResponsiveLayout {
 	readonly modeSelectionOverlayRect: LayoutRect;
 	/** タイトルロゴの透過余白込みの配置領域です。 */
 	readonly logoRect: LayoutRect;
+	/** 日本語と英語を切り替えるタイトルのボタンです。 */
+	readonly languageButtonRect: LayoutRect;
 	/** Mode SelectionのVs CPU開始タッチ領域です。 */
 	readonly vsCpuButtonRect: LayoutRect;
 	/** Mode SelectionのEasy難易度タッチ領域です。 */
@@ -295,7 +308,12 @@ export class ResponsiveLayout {
 		this.boardLogoRect = this.boardRect.area(18, 10, 202, 83);
 		this.stageNameRect = this.boardRect.area(boardSize - 216, 16, 198, 48);
 		this.legendRect = this.boardRect.row(boardSize - 94, 78, this.margin);
-		this.matchHeaderRect = new LayoutRect(contentX, 16, contentWidth, 44);
+		const pauseWidth: number = 122;
+		this.matchHeaderRect = new LayoutRect(contentX, 14, contentWidth - pauseWidth - 14, 44);
+		this.pauseButtonRect = new LayoutRect(contentX + contentWidth - pauseWidth, 4, pauseWidth, 64);
+		const pause = this.pauseOverlayRect = new LayoutRect((logicalWidth - 700) / 2, (logicalHeight - 356) / 2, 700, 356);
+		this.resumeButtonRect = pause.area(36, 228, 248, 86);
+		this.quitButtonRect = pause.area(304, 228, pause.width - 340, 86);
 		this.scoreRect = new LayoutRect(contentX, 74, contentWidth, 154);
 		this.turnRect = new LayoutRect(contentX, 243, contentWidth, 54);
 		this.progressRect = new LayoutRect(contentX, 300, contentWidth, 60);
@@ -334,6 +352,7 @@ export class ResponsiveLayout {
 		this.modeSelectionOverlayRect = new LayoutRect(54, 24, 444, logicalHeight - 48);
 		const menu: LayoutRect = this.modeSelectionOverlayRect;
 		this.logoRect = menu.area(-24, 0, 504, 206);
+		this.languageButtonRect = this.screenRect.area(548, 28, 184, 70);
 		const levelWidth: number = (menu.width - 2 * buttonGap) / 3;
 		this.easyDifficultyButtonRect = menu.area(0, 276, levelWidth, 68);
 		this.normalDifficultyButtonRect = menu.area(levelWidth + buttonGap, 276, levelWidth, 68);

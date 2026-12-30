@@ -23,8 +23,43 @@ function createMatch(setup: MatchSetup): MatchController {
 describe("惑星・ステージ選択", (): void => {
 	const span = GameBalance.WorldSpanMeters;
 
-	it("標準のプレイ条件を保ち、各惑星の比較値が接触半径、質量、初速度に反映される", (): void => {
-		const classic = createMatch(new MatchSetup());
+	it("初期選択は太陽質量1.6倍・20年で、選択肢にない年数は受け付けない", (): void => {
+		const match = createMatch(new MatchSetup());
+		expect(match.setup.stage.name).toBe("HIGH GRAVITY");
+		expect(match.centralBody.mass).toBe(GameBalance.CentralBodyMassKg * 1.6);
+		expect(match.setup.shotYears).toBe(20);
+		expect(match.setup.shotDurationSeconds).toBe(Setting.PredictionDurationSeconds);
+		expect(Setting.ShotYearOptions).toEqual([10, 20, 30]);
+		expect(() => new MatchSetup(undefined, undefined, undefined, 0)).toThrow();
+	});
+
+	it.each([10, 20, 30])("%i年の予測・本番・CPU候補は同じ期間を使い、再戦でも保持する", (years: number): void => {
+		const match = createMatch(new MatchSetup(undefined, undefined, stages[0], years));
+		const runner = match.simulationRunner;
+		const stone = match.activeStone!;
+		const duration = years * Setting.SecondsPerYear;
+		const predictor = new TrajectoryPredictor(Setting.IntegratorKind, Setting.PhysicsStepSeconds,
+			Setting.PredictionDurationSeconds, Setting.TrajectorySampleIntervalSeconds);
+		const velocity = planetLaunchVelocity(match.setup.red, -150, 100, span, 1280);
+		const path = predictor.predict(runner.world, stone.body, velocity, runner.getCollisionSystem(),
+			match.setup.shotDurationSeconds);
+		expect(path[path.length - 1].elapsedSeconds).toBe(duration);
+		match.setActiveStoneVelocity(velocity);
+		match.releaseActiveStone();
+		expect(match.advanceSimulation(duration / 2)).toBe(duration / 2);
+		expect(match.simulationProgress).toBe(0.5);
+		expect(match.advanceSimulation(duration)).toBe(duration / 2);
+		expect(match.simulationProgress).toBe(1);
+		expect(stone.actualTrajectory).toEqual(path);
+		expect(match.completeTurnTransition()).toBe(true);
+		expect(CpuSimulationContext.fromMatchController(match).simulationDurationSeconds).toBe(duration);
+		match.newGame();
+		expect(match.setup.shotYears).toBe(years);
+		expect(match.simulationProgress).toBe(0);
+	});
+
+	it("従来の設定も維持し、各惑星の比較値が接触半径、質量、初速度に反映される", (): void => {
+		const classic = createMatch(new MatchSetup(undefined, undefined, stages[0], 10));
 		expect(classic.simulationRunner.world.bodies).toHaveLength(2);
 		expect(classic.activeStone!.body.mass).toBe(GameBalance.StoneMassKg);
 		expect(classic.centralBody.mass).toBe(GameBalance.CentralBodyMassKg);
@@ -55,20 +90,20 @@ describe("惑星・ステージ選択", (): void => {
 	});
 
 	it("小惑星とぶつかる予測・本番と、次のBlueの候補simulationは同じ世界で一致する", (): void => {
-		const match = createMatch(new MatchSetup(planetTypes[3], planetTypes[2], stages[3]));
+		const match = createMatch(new MatchSetup(planetTypes[3], planetTypes[2], stages[3], 10));
 		const runner = match.simulationRunner;
 		const initial = runner.world.clone();
 		const red = match.activeStone!;
 		expect(match.asteroids).toHaveLength(5);
 		expect(match.stones).toEqual([red]);
 		const prediction = new TrajectoryPredictor(Setting.IntegratorKind, Setting.PhysicsStepSeconds,
-			Setting.PredictionDurationSeconds, Setting.TrajectorySampleIntervalSeconds);
+			match.setup.shotDurationSeconds, Setting.TrajectorySampleIntervalSeconds);
 		const velocity = planetLaunchVelocity(match.setup.red, -150, 100, span, 1280);
 		const path = prediction.predict(runner.world, red.body, velocity, runner.getCollisionSystem());
 		expect(runner.world.bodies).toEqual(initial.bodies);
 		match.setActiveStoneVelocity(velocity);
 		match.releaseActiveStone();
-		match.advanceSimulation(Setting.SimulationDurationPerShotSeconds);
+		match.advanceSimulation(match.setup.shotDurationSeconds);
 		expect(red.actualTrajectory).toEqual(path);
 		expect(match.consumeCollisionEvents().some(event =>
 			[event.firstBody, event.secondBody].includes(red.body)
@@ -91,14 +126,14 @@ describe("惑星・ステージ選択", (): void => {
 		expect(result.finalStoneStates).toHaveLength(2);
 		match.setActiveStoneVelocity(local[0].velocity);
 		match.releaseActiveStone();
-		match.advanceSimulation(Setting.SimulationDurationPerShotSeconds);
+		match.advanceSimulation(match.setup.shotDurationSeconds);
 		expect(match.currentEndBlueScore).toBe(result.metrics.cpuScore);
 		expect(match.currentEndRedScore).toBe(result.metrics.humanScore);
 		expect(match.stones[1].body.pos.x).toBe(result.finalStoneStates[1].xMetres);
 	}, 20000);
 
 	it("次エンドと再戦で小惑星を作り直し、標準へ変更すると中立天体が残らない", (): void => {
-		const setup = new MatchSetup(planetTypes[1], planetTypes[2], stages[3]);
+		const setup = new MatchSetup(planetTypes[1], planetTypes[2], stages[3], 10);
 		const match = createMatch(setup);
 		const first = match.asteroids;
 		const initial = first.map(rock => rock.clone());
@@ -107,7 +142,7 @@ describe("惑星・ステージ選択", (): void => {
 		first[0].pos.y = match.centralBody.pos.y;
 		for (let i = 0; i < match.maximumShotsPerEnd; ++i) {
 			expect(match.releaseActiveStone()).toBe(true);
-			match.advanceSimulation(Setting.SimulationDurationPerShotSeconds);
+			match.advanceSimulation(match.setup.shotDurationSeconds);
 			if (i === 0) expect(match.simulationRunner.world.bodies).not.toContain(first[0]);
 			match.completeTurnTransition();
 		}

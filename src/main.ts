@@ -2,18 +2,21 @@ import {CpuTurnController, CpuTurnState} from "./cpu_turn_controller";
 import {GameBalance} from "./game_balance";
 import {GameHudView, OrientationNoticeView} from "./game_hud_view";
 import {GameModeSelectionView} from "./game_mode_view";
+import {TrajectoryVisibility} from "./game_presentation";
 import {GameSessionConfig} from "./game_session";
+import {applyLanguage, GameText, initialLanguage, Language} from "./language";
 import {CurlingStone, MatchController, MatchState} from "./match_controller";
+import {PauseView} from "./pause_view";
 import {createPhysicsIntegrator} from "./physics_integrator";
 import {PhysicsWorld} from "./physics_world";
 import {LaunchGuideView, PlanetRenderer, PlanetView} from "./rendering";
 import {calculateCurrentLayout, ResponsiveLayout} from "./responsive_layout";
-import {RulesContent} from "./rules_content";
 import {RulesOverlayView} from "./rules_overlay_view";
-import {ModalVisibilityGroup, RulesInteractionGate, RulesOverlayState} from "./rules_state";
+import {ModalVisibilityGroup, RulesInteractionGate} from "./rules_state";
 import {ScoreDetailsOverlayView} from "./score_details_view";
 import {Setting} from "./setting";
 import {SimulationRunner} from "./simulation_runner";
+import {GameScreen} from "./ui";
 import {Universe} from "./universe";
 
 /** PlanetCurlingのScene構築とController / Renderer / HUDの接続だけを担当します。 */
@@ -21,20 +24,22 @@ function main(_param: g.GameMainParameterObject): void {
 	const scene: g.Scene = new g.Scene({
 		game: g.game, assetIds: ["titleSpace", "titleLogo", "orbs", "planets", "asteroids", "nebula", "se"]
 	});
-	const font: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: ["Arial", "sans-serif"], size: 40});
-	const bold: g.DynamicFont = new g.DynamicFont({game: g.game, fontFamily: ["Arial", "sans-serif"], fontWeight: "bold", size: 48});
+	const fontFamily: string[] = ["Arial", "Meiryo", "Hiragino Sans", "Noto Sans JP", "sans-serif"];
+	const font = new g.DynamicFont({game: g.game, fontFamily, size: 40});
+	const bold = new g.DynamicFont({game: g.game, fontFamily, fontWeight: "bold", size: 48});
+	const sessionConfig = new GameSessionConfig();
+	const visibility = new TrajectoryVisibility();
 
-	scene.onLoad.add((): void => {
+	/** 言語変更はタイトルでのみ可能です。ゲームの設定と読み込み済みの素材は引き継ぎます。 */
+	function createScreen(language: Language, save: boolean): void {
+		applyLanguage(language, save);
 		const layout: ResponsiveLayout = calculateCurrentLayout(g.game.width, g.game.height);
+		const screen = new GameScreen(scene, layout, font, bold, new GameText(language));
 		const runner: SimulationRunner = new SimulationRunner(new PhysicsWorld(),
 			createPhysicsIntegrator(Setting.IntegratorKind), Setting.PhysicsStepSeconds);
 		const matchController: MatchController = new MatchController(runner);
-		const rulesState: RulesOverlayState = new RulesOverlayState(
-			RulesContent.createDefault(matchController.scoreEvaluator)
-		);
-		const renderer: PlanetRenderer = new PlanetRenderer(scene, GameBalance.WorldSpanMeters, layout, bold);
+		const renderer: PlanetRenderer = new PlanetRenderer(screen, GameBalance.WorldSpanMeters, visibility);
 		const universe: Universe = new Universe(matchController, renderer, GameBalance.WorldSpanMeters, g.game.width);
-		const sessionConfig: GameSessionConfig = new GameSessionConfig();
 		const cpuTurnController: CpuTurnController = new CpuTurnController(
 			sessionConfig,
 			matchController,
@@ -42,8 +47,7 @@ function main(_param: g.GameMainParameterObject): void {
 			GameBalance.WorldSpanMeters,
 			g.game.width
 		);
-		const guideLayer: g.E = new g.E({scene: scene});
-		scene.append(guideLayer);
+		const guideLayer: g.E = new g.E({scene, parent: screen});
 		const launchGuide: LaunchGuideView = new LaunchGuideView(scene, guideLayer,
 			(): CurlingStone | undefined => matchController.state === MatchState.Aiming
 				&& (cpuTurnController.isHumanStoneInputAllowed
@@ -51,14 +55,7 @@ function main(_param: g.GameMainParameterObject): void {
 				? matchController.activeStone : undefined,
 			GameBalance.WorldSpanMeters, layout);
 		const hud: GameHudView = new GameHudView(
-			scene,
-			font,
-			bold,
-			matchController,
-			renderer.trajectoryVisibility,
-			layout,
-			sessionConfig,
-			cpuTurnController
+			screen, matchController, visibility, sessionConfig, cpuTurnController
 		);
 
 		/** activeStoneだけへドラッグ入力とreleaseを接続します。 */
@@ -93,7 +90,7 @@ function main(_param: g.GameMainParameterObject): void {
 				}
 				view.setVisible(!stone.isAbsorbed);
 				view.setInputActive(matchController.activeStone === stone && !stone.isAbsorbed
-					&& !modeSelection.isVisible && !rulesOverlay.isVisible && !scoreDetailsOverlay.isVisible
+					&& !modeSelection.isVisible && !rulesGate.visibility.isVisible
 					&& cpuTurnController.isHumanStoneInputAllowed);
 				// 人間とCPUの投球確定を同じ場所で拾い、モーダル中は演出も進めません。
 				if (stone.isReleased && !stone.isAbsorbed) view.advanceLaunch();
@@ -111,24 +108,35 @@ function main(_param: g.GameMainParameterObject): void {
 		}
 
 		const modeSelection: GameModeSelectionView = new GameModeSelectionView(
-			scene,
-			bold,
-			layout,
+			screen,
 			sessionConfig,
 			(): void => {
 				cpuTurnController.reset();
 				universe.newGame(sessionConfig.setup);
 				rebuildPlanetViews();
+			},
+			(): void => {
+				// 複数指で言語ボタンを押したまま対戦や別の画面へ移った場合は切り替えません。
+				if (!modeSelection.isVisible || modeSelection.setup.isVisible || rulesGate.visibility.isVisible) return;
+				screen.destroy();
+				createScreen(language === "ja" ? "en" : "ja", true);
 			}
 		);
-		const rulesOverlay: RulesOverlayView = new RulesOverlayView(scene, font, bold, layout, rulesState);
-		const scoreDetailsOverlay: ScoreDetailsOverlayView = new ScoreDetailsOverlayView(
-			scene, font, bold, layout, matchController
-		);
-		const orientationNotice: OrientationNoticeView = new OrientationNoticeView(scene, bold, layout);
+		const rulesOverlay = new RulesOverlayView(screen, matchController.scoreEvaluator);
+		const scoreDetailsOverlay = new ScoreDetailsOverlayView(screen, matchController);
+		const pause = new PauseView(screen, (): void => {
+			modeSelection.show();
+			cpuTurnController.reset();
+			universe.newGame(sessionConfig.setup);
+			rebuildPlanetViews();
+			launchGuide.modified();
+			hud.update();
+		});
+		const orientationNotice: OrientationNoticeView = new OrientationNoticeView(screen);
 		const rulesGate: RulesInteractionGate = new RulesInteractionGate(new ModalVisibilityGroup([
 			rulesOverlay,
 			scoreDetailsOverlay,
+			pause,
 			orientationNotice
 		]));
 
@@ -149,10 +157,10 @@ function main(_param: g.GameMainParameterObject): void {
 			});
 		});
 		hud.predictionButton.onPointDown.add((): void => {
-			rulesGate.runHumanInput((): void => renderer.trajectoryVisibility.togglePrediction());
+			rulesGate.runHumanInput((): void => visibility.togglePrediction());
 		});
 		hud.trailsButton.onPointDown.add((): void => {
-			rulesGate.runHumanInput((): void => renderer.trajectoryVisibility.toggleTrails());
+			rulesGate.runHumanInput((): void => visibility.toggleTrails());
 		});
 		hud.scoreDetailsButton.onPointDown.add((): void => {
 			rulesGate.runHumanInput((): void => scoreDetailsOverlay.show());
@@ -160,11 +168,15 @@ function main(_param: g.GameMainParameterObject): void {
 		hud.rulesButton.onPointDown.add((): void => {
 			rulesGate.runHumanInput((): void => rulesOverlay.show(matchController.setup));
 		});
+		hud.pauseButton.onPointDown.add((): void => {
+			rulesGate.runHumanInput((): void => pause.show());
+		});
 		modeSelection.howToPlayButton.onPointDown.add((): void => rulesOverlay.show(sessionConfig.setup));
 		rebuildPlanetViews();
 		hud.update();
-		scene.onUpdate.add((): void => {
-			orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible || modeSelection.setup.isVisible);
+		screen.onUpdate.add((): void => {
+			orientationNotice.update(rulesOverlay.isVisible || scoreDetailsOverlay.isVisible
+				|| pause.isVisible || modeSelection.setup.isVisible);
 			rulesGate.runFrame((): void => {
 				if (modeSelection.isVisible) return;
 				universe.update(1 / g.game.fps);
@@ -176,7 +188,9 @@ function main(_param: g.GameMainParameterObject): void {
 				hud.update();
 			});
 		});
-	});
+	}
+
+	scene.onLoad.add((): void => createScreen(initialLanguage(), false));
 	g.game.pushScene(scene);
 }
 

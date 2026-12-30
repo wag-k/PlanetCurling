@@ -369,10 +369,10 @@ export class MatchController {
 		return this.confirmedResult;
 	}
 
-	/** 0～10ゲーム年の現在値を0～1へclampしたHUD用simulation進捗です。 */
+	/** 選択した年数に対する進行度を0～1へclampしたHUD用simulation進捗です。 */
 	get simulationProgress(): number {
 		return Math.max(0, Math.min(1,
-			this.shotSimulationElapsedSeconds / Setting.SimulationDurationPerShotSeconds
+			this.shotSimulationElapsedSeconds / this.currentSetup.shotDurationSeconds
 		));
 	}
 
@@ -456,7 +456,7 @@ export class MatchController {
 	}
 
 	/**
-	 * 指定時間のうち10年の境界までだけを固定dtで進め、実際に進んだ時間（s）を返します。
+	 * 指定時間のうち1投の時間上限までだけを固定dtで進め、実際に進んだ時間（s）を返します。
 	 * accumulator中の端数も差し引くため、最後の描画フレーム分を余計に進めません。
 	 */
 	advanceSimulation(simulationSeconds: number): number {
@@ -465,7 +465,7 @@ export class MatchController {
 		}
 		const remainingInputSeconds: number = Math.max(
 			0,
-			Setting.SimulationDurationPerShotSeconds
+			this.currentSetup.shotDurationSeconds
 				- this.shotSimulationElapsedSeconds
 				- this.simulationRunner.getRemainingSimulationSeconds()
 		);
@@ -480,8 +480,8 @@ export class MatchController {
 		const advancedSeconds: number = completedSteps * this.simulationRunner.physicsStepSeconds;
 		this.shotSimulationElapsedSeconds += advancedSeconds;
 
-		if (this.shotSimulationElapsedSeconds >= Setting.SimulationDurationPerShotSeconds) {
-			this.shotSimulationElapsedSeconds = Setting.SimulationDurationPerShotSeconds;
+		if (this.shotSimulationElapsedSeconds >= this.currentSetup.shotDurationSeconds) {
+			this.shotSimulationElapsedSeconds = this.currentSetup.shotDurationSeconds;
 			if (this.completedShotsInCurrentEnd >= this.maximumShotsPerEnd) {
 				this.confirmCurrentEndResult();
 				if (this.currentEndNumber >= this.endsPerMatch) {

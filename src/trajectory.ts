@@ -110,7 +110,7 @@ export class TrajectoryPredictor {
 	/** 予測でも変更せず使用する物理固定dt（s）です。 */
 	readonly physicsStepSeconds: number;
 
-	/** 予測するゲーム内期間（s）です。 */
+	/** 呼び出し時に期間を指定しない場合の予測期間（s）です。 */
 	readonly predictionDurationSeconds: number;
 
 	/** 描画用の予測点だけを保存するsample間隔（s）です。 */
@@ -126,9 +126,7 @@ export class TrajectoryPredictor {
 		predictionDurationSeconds: number,
 		sampleIntervalSeconds: number
 	) {
-		if (predictionDurationSeconds <= 0 || predictionDurationSeconds % physicsStepSeconds !== 0) {
-			throw new Error("予測期間は正で、物理固定dtの整数倍である必要があります。");
-		}
+		TrajectoryPredictor.validateDuration(predictionDurationSeconds, physicsStepSeconds);
 		if (sampleIntervalSeconds < physicsStepSeconds || sampleIntervalSeconds % physicsStepSeconds !== 0) {
 			throw new Error("予測sample間隔は物理固定dt以上の整数倍である必要があります。");
 		}
@@ -136,6 +134,13 @@ export class TrajectoryPredictor {
 		this.physicsStepSeconds = physicsStepSeconds;
 		this.predictionDurationSeconds = predictionDurationSeconds;
 		this.sampleIntervalSeconds = sampleIntervalSeconds;
+	}
+
+	/** 本番と同じステップ境界に着地できる予測期間だけを受け取ります。 */
+	private static validateDuration(seconds: number, stepSeconds: number): void {
+		if (seconds <= 0 || seconds % stepSeconds !== 0) {
+			throw new Error("予測期間は正で、物理固定dtの整数倍である必要があります。");
+		}
 	}
 
 	/** 直前の予測中に発生した衝突通知の浅いコピーを返します。 */
@@ -151,8 +156,10 @@ export class TrajectoryPredictor {
 		originalWorld: PhysicsWorld,
 		activeBody: Planet,
 		launchVelocity: Velocity,
-		collisionSystem?: CollisionSystem
+		collisionSystem?: CollisionSystem,
+		durationSeconds: number = this.predictionDurationSeconds
 	): TrajectoryPoint[] {
+		TrajectoryPredictor.validateDuration(durationSeconds, this.physicsStepSeconds);
 		this.lastPredictionCollisionEvents.splice(0, this.lastPredictionCollisionEvents.length);
 		const clonedWorld: PhysicsWorldClone = originalWorld.cloneWithMapping();
 		const clonedActiveBody: Planet = clonedWorld.getClonedBody(activeBody);
@@ -171,7 +178,7 @@ export class TrajectoryPredictor {
 		}
 		let activeBodyRemoved: boolean = false;
 		runner.advance(
-			this.predictionDurationSeconds,
+			durationSeconds,
 			(_world: PhysicsWorld, stepSeconds: number, collisionEvents: CollisionEvent[]): void => {
 				this.lastPredictionCollisionEvents.push(...collisionEvents);
 				if (activeBodyRemoved) {

@@ -57,7 +57,7 @@ class ImmediateShotPlanner implements ICpuShotPlanner {
 	}
 }
 
-/** 数値計算を省略し、10年のTurn進行だけを高速に行うintegratorを生成します。 */
+/** 数値計算を省略し、Turn進行だけを高速に行うintegratorを生成します。 */
 function noOpIntegrator(): IPhysicsIntegrator {
 	return {
 		kind: PhysicsIntegratorKind.SymplecticEuler,

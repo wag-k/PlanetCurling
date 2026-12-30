@@ -4,11 +4,34 @@ import {
 	TrajectoryVisibility
 } from "../src/game_presentation";
 import {GameMode} from "../src/game_session";
+import {GameText, selectLanguage} from "../src/language";
 import {MatchResult} from "../src/match_controller";
 import {Pos} from "../src/motion";
 import {Planet} from "../src/planet";
 
 describe("G5 presentation pure logic", (): void => {
+	it("有効な保存値を優先し、未選択時は日本語ブラウザのみ日本語で開始する", (): void => {
+		expect(selectLanguage("ja-JP")).toBe("ja");
+		expect(selectLanguage("ja", "unknown")).toBe("ja");
+		expect(selectLanguage("ja-JP", "en")).toBe("en");
+		expect(selectLanguage("en-US", "ja")).toBe("ja");
+		expect(selectLanguage("fr-FR")).toBe("en");
+	});
+
+	it("日本語で対戦モード別の勝敗と衝突を表示し、既定の英語表示には干渉しない", (): void => {
+		const copy = new GameText("ja");
+		expect(formatMatchResultForMode(MatchResult.RedWin, GameMode.VsCpu, copy)).toBe("あなたの勝ち！");
+		expect(formatMatchResultForMode(MatchResult.BlueWin, GameMode.VsCpu, copy)).toBe("CPUの勝ち！");
+		expect(formatMatchResultForMode(MatchResult.RedWin, GameMode.LocalTwoPlayer, copy)).toBe("赤の勝ち！");
+		expect(formatMatchResultForMode(MatchResult.BlueWin, GameMode.LocalTwoPlayer, copy)).toBe("青の勝ち！");
+		expect(formatMatchResult(MatchResult.Draw, copy)).toBe("引き分け");
+		const hit = new CollisionEvent(CollisionEventKind.StoneStone, new Planet(), new Planet(), new Pos(0, 0));
+		const absorbed = new CollisionEvent(CollisionEventKind.StoneCentralBody, new Planet(), new Planet(), new Pos(0, 0));
+		expect(new CollisionPresentationEvent(hit, copy).text).toBe("衝突！");
+		expect(new CollisionPresentationEvent(absorbed, copy).text).toBe("吸収！");
+		expect(new CollisionPresentationEvent(hit).text).toBe("HIT!");
+	});
+
 	it("0年・5年・10年を0%・50%・100%へ変換する", (): void => {
 		expect(calculateSimulationProgress(0, 10)).toBe(0);
 		expect(calculateSimulationProgress(5, 10)).toBe(0.5);
